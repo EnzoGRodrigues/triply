@@ -132,7 +132,8 @@ function routeToValues(route: MicroTripRoute | null): Partial<NewMicroTripRow> {
   };
 }
 
-function stopValues(microTripId: string, stops: NewMicroTripStop[]): NewMicroTripStopRow[] {
+/** Valores de INSERT das paradas de uma micro viagem, na ordem (também usado pelo seed). */
+export function microTripStopInsertValues(microTripId: string, stops: NewMicroTripStop[]): NewMicroTripStopRow[] {
   return stops.map((stop, position) => ({
     ...(stop.id && { id: stop.id }),
     microTripId,
@@ -165,11 +166,6 @@ export function microTripInsertValues(userId: string, microTrip: NewMicroTrip): 
     userId,
     status: microTrip.status ?? "planejada",
   };
-}
-
-/** Valores de INSERT das paradas de uma micro viagem (também usado pelo seed). */
-export function microTripStopInsertValues(microTripId: string, stops: NewMicroTripStop[]): NewMicroTripStopRow[] {
-  return stopValues(microTripId, stops);
 }
 
 /* ───────────── repositório ───────────── */
@@ -209,7 +205,7 @@ export const postgresMicroTrips: MicroTripsRepository = {
     return getPostgres().db.transaction(async (tx) => {
       const [row] = await tx.insert(microTrips).values(microTripInsertValues(userId, microTrip)).returning();
       if (microTrip.stops && microTrip.stops.length > 0) {
-        await tx.insert(microTripStops).values(stopValues(row.id, microTrip.stops));
+        await tx.insert(microTripStops).values(microTripStopInsertValues(row.id, microTrip.stops));
       }
       return withStops(tx, row);
     });
@@ -231,17 +227,26 @@ export const postgresMicroTrips: MicroTripsRepository = {
     return row ? withStops(db, row) : null;
   },
 
-  async replaceStops(userId, id, stops, route) {
+  async replaceStops(userId, id, stops, route, expectedUpdatedAt) {
     return getPostgres().db.transaction(async (tx) => {
       const [row] = await tx
         .update(microTrips)
         .set({ ...routeToValues(route), updatedAt: new Date() })
-        .where(and(eq(microTrips.id, id), eq(microTrips.userId, userId)))
+        .where(
+          and(
+            eq(microTrips.id, id),
+            eq(microTrips.userId, userId),
+            // O JS lê só milissegundos; o `defaultNow()` do Postgres grava microssegundos.
+            expectedUpdatedAt
+              ? sql`date_trunc('milliseconds', ${microTrips.updatedAt}) = ${expectedUpdatedAt.toISOString()}::timestamptz`
+              : undefined,
+          ),
+        )
         .returning();
       if (!row) return null;
 
       await tx.delete(microTripStops).where(eq(microTripStops.microTripId, id));
-      if (stops.length > 0) await tx.insert(microTripStops).values(stopValues(id, stops));
+      if (stops.length > 0) await tx.insert(microTripStops).values(microTripStopInsertValues(id, stops));
       return withStops(tx, row);
     });
   },

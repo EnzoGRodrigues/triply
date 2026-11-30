@@ -78,13 +78,16 @@ export interface MicroTripsRepository {
   update(userId: string, id: string, patch: MicroTripPatch): Promise<MicroTripRecord | null>;
   /**
    * Substitui todas as paradas (na ordem recebida) e o percurso, de forma atômica.
-   * Devolve `null` se a micro viagem não existir (ou for de outro usuário).
+   * Com `expectedUpdatedAt` (controle otimista), só grava se a micro viagem não mudou desde
+   * aquela leitura (comparação em milissegundos). Devolve `null` se ela não existir, for de
+   * outro usuário ou tiver mudado.
    */
   replaceStops(
     userId: string,
     id: string,
     stops: NewMicroTripStop[],
     route: MicroTripRoute | null,
+    expectedUpdatedAt?: Date,
   ): Promise<MicroTripRecord | null>;
   /** `false` se não existir (ou for de outro usuário). As paradas saem junto. */
   remove(userId: string, id: string): Promise<boolean>;

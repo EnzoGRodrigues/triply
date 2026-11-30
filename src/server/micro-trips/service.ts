@@ -20,6 +20,7 @@ const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const NOT_FOUND = "Micro viagem não encontrada.";
+const MAX_COMMIT_ATTEMPTS = 3;
 
 const ENGINE_DOWN =
   "O motor de roteiros não respondeu. Se ele estava parado, pode levar até 1 minuto para acordar: tente de novo em instantes.";
@@ -71,6 +72,31 @@ const toEngineStop = (stop: NewMicroTripStop) => ({
 async function withRoute(mode: MicroTripMode, stops: NewMicroTripStop[]) {
   if (stops.length < 2) return applySummary(stops, null);
   return applySummary(stops, await summarizeRoute(mode, stops.map(toEngineStop)));
+}
+
+/**
+ * Grava paradas e percurso com controle otimista: o cálculo no motor pode levar segundos, e
+ * uma edição feita nesse meio-tempo (outro PUT de paradas, troca de modo) não pode ser
+ * sobrescrita por um resultado velho. Se a micro viagem mudou desde `base`, `build` roda de
+ * novo sobre a versão atual.
+ */
+async function commitStops(
+  userId: string,
+  id: string,
+  base: MicroTripRecord,
+  build: (current: MicroTripRecord) => Promise<{ stops: NewMicroTripStop[]; route: MicroTripRoute | null }>,
+): Promise<MicroTripRecord> {
+  let current = base;
+  for (let attempt = 0; attempt < MAX_COMMIT_ATTEMPTS; attempt++) {
+    const { stops, route } = await build(current);
+    const saved = await repos.microTrips.replaceStops(userId, id, stops, route, current.updatedAt);
+    if (saved) return saved;
+    current = await getMicroTrip(userId, id); // 404 se ela foi excluída; senão, mudou: refaz
+  }
+  throw apiErrors.validation(
+    undefined,
+    "A micro viagem foi alterada ao mesmo tempo em outra aba. Recarregue a página e tente de novo.",
+  );
 }
 
 /** Paradas já salvas, no formato de gravação (mantém os ids). */
@@ -140,12 +166,9 @@ export async function updateMicroTrip(
   const updated = await repos.microTrips.update(userId, id, patch);
   if (!updated) throw apiErrors.notFound(NOT_FOUND);
 
-  // Mudou o modo: os tempos de cada trecho mudam junto.
+  // Mudou o modo: os tempos de cada trecho mudam junto (sobre as paradas mais recentes).
   if (fields.mode !== undefined && fields.mode !== existing.mode && updated.stops.length >= 2) {
-    const { stops, route } = await withRoute(updated.mode, storedStops(updated));
-    const recalculated = await repos.microTrips.replaceStops(userId, id, stops, route);
-    if (!recalculated) throw apiErrors.notFound(NOT_FOUND);
-    return recalculated;
+    return commitStops(userId, id, updated, (current) => withRoute(current.mode, storedStops(current)));
   }
   return updated;
 }
@@ -162,10 +185,7 @@ export async function saveMicroTripStops(
   input: MicroTripStopsData,
 ): Promise<MicroTripRecord> {
   const existing = await getMicroTrip(userId, id);
-
-  const { stops, route } = await withRoute(
-    existing.mode,
-    input.stops.map((stop) => ({
+  const stops: NewMicroTripStop[] = input.stops.map((stop) => ({
       name: stop.name,
       address: stop.address ?? null,
       category: stop.category ?? null,
@@ -173,37 +193,33 @@ export async function saveMicroTripStops(
       longitude: stop.longitude,
       durationMinutes: stop.durationMinutes ?? DEFAULT_STOP_MINUTES,
       notes: stop.notes ?? null,
-      legDistanceKm: null,
-      legMinutes: null,
-    })),
-  );
+    legDistanceKm: null,
+    legMinutes: null,
+  }));
 
-  const saved = await repos.microTrips.replaceStops(userId, id, stops, route);
-  if (!saved) throw apiErrors.notFound(NOT_FOUND);
-  return saved;
+  // O modo vem da versão atual: se ele mudar durante o cálculo, o percurso é refeito.
+  return commitStops(userId, id, existing, (current) => withRoute(current.mode, stops));
 }
 
 /** Reordena as paradas para o menor percurso (a primeira fica fixa, é o ponto de partida). */
 export async function optimizeMicroTrip(userId: string, id: string): Promise<MicroTripRecord> {
   const existing = await getMicroTrip(userId, id);
-  if (existing.stops.length < 3) {
-    throw apiErrors.validation(
-      { stops: "Adicione ao menos 3 paradas para otimizar o roteiro." },
-      "Adicione ao menos 3 paradas para otimizar o roteiro.",
+
+  return commitStops(userId, id, existing, async (current) => {
+    if (current.stops.length < 3) {
+      throw apiErrors.validation(
+        { stops: "Adicione ao menos 3 paradas para otimizar o roteiro." },
+        "Adicione ao menos 3 paradas para otimizar o roteiro.",
+      );
+    }
+    const stops = storedStops(current);
+    const result = await optimizeRoute(current.mode, stops.map(toEngineStop));
+    if (!result) throw apiErrors.external(ENGINE_DOWN);
+    return applySummary(
+      result.order.map((index) => stops[index]),
+      result.summary,
     );
-  }
-
-  const current = storedStops(existing);
-  const result = await optimizeRoute(existing.mode, current.map(toEngineStop));
-  if (!result) throw apiErrors.external(ENGINE_DOWN);
-
-  const { stops, route } = applySummary(
-    result.order.map((index) => current[index]),
-    result.summary,
-  );
-  const saved = await repos.microTrips.replaceStops(userId, id, stops, route);
-  if (!saved) throw apiErrors.notFound(NOT_FOUND);
-  return saved;
+  });
 }
 
 /* ───────────────────────── lugares ───────────────────────── */

@@ -55,9 +55,10 @@ export const memoryMicroTrips: MicroTripsRepository = {
     return structuredClone(record);
   },
 
-  async replaceStops(userId, id, stops, route) {
+  async replaceStops(userId, id, stops, route, expectedUpdatedAt) {
     const record = owned(userId, id);
     if (!record) return null;
+    if (expectedUpdatedAt && record.updatedAt.getTime() !== expectedUpdatedAt.getTime()) return null;
     record.stops = buildStops(stops);
     record.route = buildRoute(route);
     record.updatedAt = new Date();
