@@ -1,12 +1,12 @@
 # Quais APIs o Triply usa
 
-Este documento explica as duas famílias de API do projeto: a **API própria**, que o front-end consome, e as **APIs externas**, que o servidor consulta para buscar destinos, clima, cotação e fotos.
+Este documento explica as duas famílias de API do projeto: a **API própria**, que o front-end consome, e as **APIs externas**, que o servidor consulta para buscar destinos, clima, cotação, fotos e lugares. Na parte 2 entrou uma terceira peça, o **motor de roteiros em Java**: uma API interna, que só o back chama.
 
 ## Resumo em 30 segundos
 
-- Uma **API** é um conjunto de endereços (URLs) pelos quais um programa conversa com outro. O Triply tem a sua, **REST**, em `/api/*` (15 operações), e consome APIs de terceiros.
-- **5 grupos de APIs externas, nenhum exige chave:** Open-Meteo Geocoding (busca de destinos), Open-Meteo Forecast/Archive (clima), cotação (AwesomeAPI → ExchangeRate-API → Frankfurter), Wikipedia/Commons (foto e crédito) e flagcdn (bandeira).
-- **Só o servidor chama as APIs externas.** O navegador fala apenas com `/api/*`; só os *arquivos* de imagem (foto, bandeira) ele baixa direto pela URL.
+- Uma **API** é um conjunto de endereços (URLs) pelos quais um programa conversa com outro. O Triply tem a sua, **REST**, em `/api/*` (23 operações), e consome APIs de terceiros.
+- **6 grupos de APIs externas, nenhum exige chave:** Open-Meteo Geocoding (busca de destinos), Open-Meteo Forecast/Archive (clima), cotação (AwesomeAPI → ExchangeRate-API → Frankfurter), Wikipedia/Commons (foto e crédito), flagcdn (bandeira) e, na parte 2, Photon (lugares do OpenStreetMap, consultado pelo serviço Java).
+- **Só os servidores chamam as APIs externas.** O navegador fala apenas com `/api/*`; só os *arquivos* de imagem (foto, bandeira e os tiles do mapa) ele baixa direto pela URL.
 - **Falha não derruba nada:** cada bloco do `insights` falha sozinho e vira `null`. Há timeout de 5 s, cache em 2 camadas e pausa automática quando um serviço responde `429`.
 - **Países vêm de um dataset local** (`world-countries`), porque a REST Countries v3.1 foi desativada.
 
@@ -26,13 +26,18 @@ Este documento explica as duas famílias de API do projeto: a **API própria**, 
 | Viagens | `GET·PATCH·DELETE /api/trips/{id}` | Lê · altera · apaga uma viagem |
 | Viagens | `POST /api/trips/complete` | Marca várias como realizadas, com o relato de cada uma |
 | Viagens | `GET /api/trips/{id}/cover` | Entrega a imagem de capa enviada por upload |
+| Micro viagens | `GET·POST /api/micro-trips` | Lista (com `?status=`) · cria uma micro viagem (sem paradas) |
+| Micro viagens | `GET·PATCH·DELETE /api/micro-trips/{id}` | Lê · altera (troca de modo recalcula o percurso; marcar como realizada) · apaga |
+| Micro viagens | `PUT /api/micro-trips/{id}/stops` | Salva as paradas na ordem enviada; o Java calcula o percurso |
+| Micro viagens | `POST /api/micro-trips/{id}/optimize` | Reordena as paradas para o menor percurso (no Java) |
+| Lugares | `GET /api/places?q=&lat=&lon=` | Busca lugares perto da cidade (Photon, via o Java) |
 | Destinos | `GET /api/destinations/search?q=` | Autocomplete de destinos (usa o geocoding) |
 | Destinos | `GET /api/destinations/insights` | País, moeda/cotação, clima e foto de um destino |
 | Docs | `GET /api/openapi.json` · página `/api-docs` | Especificação da API · tela para testá-la |
 
 **Convenções** (o detalhe está em [03-conexao-front-back.md](03-conexao-front-back.md)):
 - **JSON nos dois sentidos.** Escritas exigem `Content-Type: application/json`.
-- **Status HTTP com significado:** `400` dado inválido, `401` sem sessão, `404` não achou (ou é de outro usuário), `409` e-mail já usado, `429` muitas tentativas de login, `502` serviço externo fora do ar, `500` erro inesperado.
+- **Status HTTP com significado:** `400` dado inválido, `401` sem sessão, `404` não achou (ou é de outro usuário), `409` e-mail já usado, `429` muitas tentativas de login, `502` serviço externo fora do ar (geocoding, ou o motor de roteiros ao otimizar e buscar lugares), `500` erro inesperado.
 - **Todo erro tem o mesmo formato**, com mensagem em pt-BR pronta para a tela:
   ```json
   { "error": { "code": "NOT_FOUND", "message": "Viagem não encontrada." } }
@@ -55,6 +60,7 @@ Todas vivem em [`src/server/external/`](../../src/server/external/) e são orque
 | AwesomeAPI → ExchangeRate-API → Frankfurter | Cotação em reais | 1 h | 1 h |
 | Wikipedia + Commons | Foto, autor e licença | 1 dia | 7 dias / 30 dias |
 | flagcdn | Bandeira | — | — |
+| Photon (pelo serviço Java) | Lugares das micro viagens | 10 min (no Java) | — |
 
 ### B.1 Open-Meteo Geocoding — buscar destinos
 
@@ -144,6 +150,30 @@ Se a previsão falhar, cai no histórico do ano anterior. Períodos acima de 31 
 
 Todas as chamadas levam `User-Agent: Triply/1.0 (projeto academico DSW3)` ([`http.ts`](../../src/server/external/http.ts)). O *User-Agent* é o cabeçalho que diz quem está pedindo. A política da Wikimedia pede um identificador descritivo, e clientes genéricos (`curl`, `python-requests`) costumam ser bloqueados. Não pusemos e-mail pessoal nele.
 
+### B.8 Photon — lugares das micro viagens (pelo serviço Java)
+
+[`PlaceSearchService.java`](../../roteiros/src/main/java/app/triply/roteiros/places/PlaceSearchService.java). O [Photon](https://photon.komoot.io), da komoot, é um *geocoder* feito sobre os dados do **OpenStreetMap**: transforma "MASP" em um lugar com coordenadas.
+- **Quem chama é o Java, não o Next.** O front chama `GET /api/places`; o Next chama o motor de roteiros (`GET /v1/places`); o motor chama o Photon. É o único caso de API externa consumida fora do Next.
+- **Chamada:** `GET https://photon.komoot.io/api/?q=MASP&lat=-23.5475&lon=-46.63611&limit=8&bbox=…`. O `lat`/`lon` (centro da cidade) dá prioridade aos lugares mais próximos, e a `bbox` (caixa de ±0,35°, ~35 km) **corta** resultados de outras cidades homônimas.
+- **Aproveitamos:** `name`, as coordenadas (o GeoJSON guarda `[longitude, latitude]`), `street`, `housenumber` e `district` para o endereço ("Avenida Paulista, 1578 - Bela Vista") e `osm_value` para a categoria, **traduzida para pt-BR** (`museum` → "Museu", `park` → "Parque"; sem tradução, `null`). Lugares sem nome ou sem coordenadas são descartados, e repetidos (mesmo id do OSM) são fundidos.
+- **Proteções no Java:** timeout de 5 s, `User-Agent` identificando o projeto (a política de uso do Photon/OSM pede isso), cache de **10 min** em memória (até 500 buscas). No front, a busca só sai depois de 300 ms sem digitar.
+- **Se falhar:** `502` com mensagem clara (lista vazia seria enganosa, como na busca de destinos). O resto da micro viagem continua funcionando.
+- **Licença:** dados © colaboradores do OpenStreetMap, **ODbL**.
+
+```json
+{ "type": "Feature", "geometry": { "type": "Point", "coordinates": [-46.6558819, -23.5613991] },
+  "properties": { "osm_type": "N", "osm_id": 4337375691, "osm_value": "museum",
+                  "name": "Museu de Arte de São Paulo Assis Chateaubriand", "street": "Avenida Paulista", "housenumber": "1578", "district": "Bela Vista" } }
+```
+
+### B.9 Tiles do OpenStreetMap — o mapa
+
+O mapa das micro viagens usa **Leaflet**, que monta o mapa com pequenas imagens quadradas (*tiles*) de `tile.openstreetmap.org/{z}/{x}/{y}.png`. Como as fotos e as bandeiras, são **arquivos de imagem baixados pelo navegador**, não uma chamada de API do back. O mapa exibe a atribuição "© OpenStreetMap", exigida pela licença.
+
+### B.10 O motor de roteiros (Java) não é uma API externa
+
+O serviço `triply-roteiros` é **nosso**, mas fica fora do Next (no Render), então o back o trata com os mesmos cuidados de uma API externa: prazo em cada chamada (25 s para percurso, 12 s para lugares), resposta validada com zod e **erro vira `null`**, nunca exceção. Ele expõe `POST /v1/route/summary`, `POST /v1/route/optimize`, `GET /v1/places` e `GET /health`. O detalhe (algoritmo, Haversine, o "sono" do Render) está em [05-micro-viagens-e-java.md](05-micro-viagens-e-java.md).
+
 ---
 
 ## Parte C — Resiliência
@@ -157,7 +187,7 @@ APIs de terceiros caem, atrasam e limitam acessos. O princípio: **uma falha ext
   Efeito: ensaiar a demonstração uma vez deixa tudo "aquecido".
 - **Cada bloco falha sozinho:** `insights` roda `país`, `moeda`, `clima` e `imagem` em paralelo (`Promise.all`); o que falha vira `null` e a rota responde **200** do mesmo jeito. A exceção é a busca (`502`), pois sem ela não há o que mostrar.
 - **429 (muitas requisições):** o serviço respondeu "calma". O servidor lê `Retry-After` e **para de chamar aquele host** por esse tempo (padrão 30 s, no máximo 60 s), devolvendo `null` na hora.
-- **Por que tudo no servidor, nunca no navegador?** (1) o cache é compartilhado: uma consulta serve todos os usuários; (2) o servidor se identifica com o `User-Agent` e trata falhas num só lugar; (3) só quem está logado gasta a nossa cota, e a entrada é validada; (4) ao criar uma viagem, o servidor já completa moeda, clima e capa antes de salvar. **Exceção consciente:** as *imagens* (foto, bandeira) o navegador baixa direto. O otimizador de imagens do Next as buscaria no servidor, e a Wikimedia devolve `429` para esse acesso ([`CoverImage.tsx`](../../src/components/CoverImage.tsx)).
+- **Por que tudo no servidor, nunca no navegador?** (1) o cache é compartilhado: uma consulta serve todos os usuários; (2) o servidor se identifica com o `User-Agent` e trata falhas num só lugar; (3) só quem está logado gasta a nossa cota, e a entrada é validada; (4) ao criar uma viagem, o servidor já completa moeda, clima e capa antes de salvar. **Exceção consciente:** as *imagens* (foto, bandeira, tiles do mapa) o navegador baixa direto. O otimizador de imagens do Next as buscaria no servidor, e a Wikimedia devolve `429` para esse acesso ([`CoverImage.tsx`](../../src/components/CoverImage.tsx)).
 
 ```mermaid
 sequenceDiagram
@@ -193,4 +223,5 @@ sequenceDiagram
 - **Conte a história do REST Countries:** a API que usávamos foi desativada e a nova pede chave. A solução (dataset local) é uma lição sobre **risco de depender de terceiros**.
 - **Ao vivo no app:** em "Novo plano" (`/planos/novo`), digite "Madri" (o ranking traz Madrid) e escolha **Tulum**. No painel "Sobre o destino", mostre bandeira, cotação, clima e foto, cada um com a **fonte**, e o crédito da foto (autor · licença).
 - **Ao vivo no `/api-docs`:** execute o login e depois `GET /api/destinations/insights?name=Tulum&countryCode=MX`. Mostre os 4 blocos e, no `climate`, o campo `source` (`previsao` ou `historico`).
-- **Se perguntarem "e se a API cair?":** cada bloco vira `null` ("Indisponível") e o plano continua salvando. A página `/sobre` lista todas as APIs com endpoint e cache.
+- **Se perguntarem "e se a API cair?":** cada bloco vira `null` ("Indisponível") e o plano continua salvando. A página `/sobre` lista todas as APIs com endpoint e cache. Nas micro viagens é igual: sem o Java, as paradas salvam sem percurso.
+- **Ao vivo nas micro viagens:** busque "Ibirapuera" numa micro viagem e explique o caminho front → `/api/places` → Java → Photon. Só o primeiro passo aparece na aba **Rede** do navegador.

@@ -97,7 +97,7 @@ export const responses: Record<string, JsonObject> = {
       },
     },
   },
-  ExternalApiError: errorResponse("Serviço externo essencial fora do ar (hoje, só a busca de destinos).", {
+  ExternalApiError: errorResponse("Serviço externo essencial fora do ar (aqui, a busca de destinos). As micro viagens têm um `502` próprio, do motor de roteiros.", {
     geocoding: {
       summary: "Geocodificação indisponível",
       code: "EXTERNAL_API_ERROR",

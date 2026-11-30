@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { ArrowDown, ArrowRight, Cloud, Cog, Database, Monitor, Waypoints } from "lucide-react";
+import { ArrowDown, ArrowRight, Cloud, Cog, Database, Monitor, Route, Waypoints } from "lucide-react";
 import { cn } from "@/lib/cn";
 
 interface LayerProps {
@@ -72,13 +72,13 @@ function Connector({ label }: { label: string }) {
   );
 }
 
-/** Diagrama: Front React → API REST própria → serviços → banco + APIs externas. */
+/** Diagrama: Front React → API REST própria → serviços → banco + motor de roteiros (Java) + APIs externas. */
 export function ArchitectureDiagram() {
   return (
     <figure>
       <div
         role="img"
-        aria-label="Arquitetura: o front-end React chama a API REST própria em /api, que usa serviços do servidor; os serviços acessam o banco em memória por repositórios (PostgreSQL na parte 2) e consultam as APIs externas."
+        aria-label="Arquitetura: o front-end React chama a API REST própria em /api, que usa serviços do servidor; os serviços acessam o banco PostgreSQL por repositórios, chamam o motor de roteiros em Java (que busca lugares no Photon) e consultam as APIs externas."
         className="grid gap-1 lg:grid-cols-[1fr_auto_1fr_auto_1fr_auto_1.1fr] lg:items-center lg:gap-3"
       >
         <Layer
@@ -110,7 +110,7 @@ export function ArchitectureDiagram() {
           title="Serviços"
           subtitle="Regras de negócio (src/server)"
           items={[
-            "auth · trips · destinations",
+            "auth · trips · micro-trips · destinations",
             "Enriquecimento automático da viagem",
             "Cache, timeout e fallback",
           ]}
@@ -121,12 +121,19 @@ export function ArchitectureDiagram() {
           <Layer
             step="4a · Dados"
             icon={<Database />}
-            title="Banco em memória"
-            subtitle="Repositórios · PostgreSQL na parte 2"
-            items={["users e trips", "Volta ao estado inicial ao reiniciar"]}
+            title="PostgreSQL (Neon)"
+            subtitle="Repositórios · Drizzle ORM"
+            items={["users, trips e micro viagens", "Localmente, banco em memória (padrão)"]}
           />
           <Layer
-            step="4b · Externo"
+            step="4b · Serviço Java"
+            icon={<Route />}
+            title="Motor de roteiros"
+            subtitle="Spring Boot no Render · sem banco"
+            items={["Distâncias e tempos do percurso", "Otimiza a ordem das paradas", "Busca lugares no Photon (OSM)"]}
+          />
+          <Layer
+            step="4c · Externo"
             icon={<Cloud />}
             title="APIs externas"
             subtitle="Dados consultados só pelo back-end"
@@ -135,9 +142,9 @@ export function ArchitectureDiagram() {
         </div>
       </div>
       <figcaption className="mt-4 text-center text-sm text-text-muted">
-        Os dados das APIs externas passam sempre pela API própria, que cuida de cache, timeout e falhas. Só as
-        imagens (Wikimedia) e as bandeiras (FlagCDN) são carregadas direto pelo navegador, a partir das URLs
-        que o back devolve.
+        Os dados das APIs externas e do motor de roteiros passam sempre pela API própria, que cuida de cache,
+        timeout e falhas. Só as imagens (Wikimedia), as bandeiras (FlagCDN) e os tiles do mapa (OpenStreetMap)
+        são carregados direto pelo navegador.
       </figcaption>
     </figure>
   );

@@ -31,7 +31,7 @@ export function EndpointsTable() {
                 <td className="px-5 py-3">
                   <MethodBadge method={e.method} />
                 </td>
-                <td className="px-5 py-3 font-mono text-[0.8rem] text-text">{e.path}</td>
+                <td className="px-5 py-3 font-mono text-[0.8rem] text-text wrap-anywhere">{e.path}</td>
                 <td className="px-5 py-3 text-text-muted">{e.description}</td>
                 <td className="px-5 py-3">
                   <span className="inline-flex items-center gap-1.5 text-xs text-text-muted">

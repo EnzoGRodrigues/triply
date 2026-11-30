@@ -8,9 +8,12 @@ API REST/JSON do Triply (Next.js 16 · route handlers em `src/app/api`). O contr
 - [Autenticação](#autenticação) — `register`, `login`, `logout`, `me`
 - [Perfil](#perfil)
 - [Viagens](#viagens) — CRUD, `complete`, `cover`
+- [Micro viagens](#micro-viagens) — CRUD, `stops`, `optimize` · [Lugares](#get-apiplacesqlatlon) — `places`
 - [Destinos (APIs externas)](#destinos-apis-externas) — `search`, `insights`
 - [Enriquecimento automático](#enriquecimento-automático-de-viagens)
 - [APIs externas consumidas](#apis-externas-consumidas)
+- [Serviço Java (`triply-roteiros`)](#serviço-java-triply-roteiros) — contrato interno `/v1/*`
+- [Variáveis de ambiente](#variáveis-de-ambiente)
 - [Como testar](#como-testar)
 
 ---
@@ -21,8 +24,8 @@ A API não depende do banco usado: os serviços falam só com repositórios (`sr
 
 | `DB_DRIVER` | Banco | Observações |
 |---|---|---|
-| `memory` (padrão, quando ausente) | **Em memória** (parte 1) | Não exige `DATABASE_URL`. Nasce com as 6 contas demo, cada uma com as suas 7 viagens (ids fixos). Os dados voltam ao estado inicial quando o servidor reinicia — e, na Vercel, também a cada novo deploy, *cold start* ou outra instância. |
-| `postgres` | PostgreSQL + Drizzle (parte 2) | Exige `DATABASE_URL`; tabelas criadas com `npm run db:migrate`, dados de demonstração com `npm run db:seed`. |
+| `postgres` | **PostgreSQL + Drizzle** — o de **produção** (Neon) | Exige `DATABASE_URL`; tabelas criadas com `npm run db:migrate` (migrações em `drizzle/`, a última é `0002_micro_trips.sql`), dados de demonstração com `npm run db:seed`. Os dados persistem entre deploys e instâncias. |
+| `memory` (padrão, quando ausente) | **Em memória** — padrão para rodar localmente | Não exige `DATABASE_URL`. Nasce com as 6 contas demo, cada uma com as suas 7 viagens e 2 micro viagens (ids fixos). Os dados voltam ao estado inicial quando o servidor reinicia — e, se alguém rodar a Vercel neste modo, também a cada novo deploy, *cold start* ou outra instância. |
 
 Ao subir, o log indica o modo ativo: `[db] banco em memória — os dados voltam ao estado inicial quando o servidor reinicia` ou `[db] PostgreSQL (...) — os dados são persistentes`.
 
@@ -66,7 +69,7 @@ Todo erro tem o mesmo formato, com o status HTTP correspondente:
 | `NOT_FOUND` | 404 | Recurso inexistente **ou de outro usuário** (nunca revelamos que existe) |
 | `EMAIL_IN_USE` | 409 | E-mail já cadastrado |
 | `TOO_MANY_REQUESTS` | 429 | Muitas tentativas de login falhas (vem com `Retry-After`) |
-| `EXTERNAL_API_ERROR` | 502 | Serviço externo essencial fora do ar (só em `destinations/search`) |
+| `EXTERNAL_API_ERROR` | 502 | Serviço externo essencial fora do ar: geocodificação em `destinations/search`; motor de roteiros (ou o Photon, atrás dele) em `places` e `micro-trips/{id}/optimize` |
 | `INTERNAL_ERROR` | 500 | Erro inesperado (detalhes só no log do servidor) |
 
 ### Segurança
@@ -74,7 +77,7 @@ Todo erro tem o mesmo formato, com o status HTTP correspondente:
 - Senhas com **bcrypt** (custo 10); `password_hash` nunca sai em nenhuma resposta.
 - E-mail sempre normalizado (`trim` + minúsculas) — `Enzo@Triply.app` e `enzo@triply.app` são a mesma conta.
 - Login não revela qual dos dois estava errado (e gasta o mesmo tempo para e-mail inexistente).
-- Toda consulta de viagem filtra por `user_id` da sessão: viagem de outro usuário responde **404**.
+- Toda consulta de viagem e de micro viagem filtra por `user_id` da sessão: registro de outro usuário responde **404**.
 - Páginas protegidas são barradas em `src/proxy.ts`; a API faz a própria checagem (401 em JSON). Se o cookie trouxer um JWT válido de um usuário que não existe mais (ex.: depois de um novo seed) ou um token inválido/expirado, o 401 já vem com `Set-Cookie: triply_session=; Max-Age=0`, o que evita o ciclo `/login` → `/perfil` → 401.
 - **Limite de tentativas de login:** mais de **10 falhas em 15 minutos** para o mesmo e-mail a partir do mesmo IP (ou 30 para o mesmo IP, em qualquer e-mail, ou 30 para o mesmo e-mail, de qualquer IP) bloqueiam o login com `429 TOO_MANY_REQUESTS` e `Retry-After` — inclusive com a senha certa, até o tempo acabar. O estado fica no repositório de tentativas: no **Postgres** (tabela `login_attempts`) vale para todas as instâncias, então funciona em *serverless*; no **banco em memória** vale só para a instância e some ao reiniciar. Em ambos, e-mail e IP são guardados só como HMAC e as entradas antigas (> 24 h) são apagadas.
 - **CSRF:** além do `SameSite=Lax` do cookie, métodos de escrita exigem `Content-Type: application/json` e, quando o navegador manda `Origin`, ele deve coincidir com o host (`403 FORBIDDEN` caso contrário). Requisições sem `Origin` (curl, servidor a servidor) não são afetadas.
@@ -311,6 +314,197 @@ curl -b cookies.txt -o capa.png 'http://localhost:3000/api/trips/<id>/cover?v=17
 
 ---
 
+## Micro viagens
+
+Todas exigem sessão (`401` sem ela). Uma **micro viagem** é um roteiro de um dia dentro de uma cidade, com **paradas em ordem**, e tem o mesmo ciclo `planejada` → `realizada` das viagens (mas é uma entidade separada: tabelas `micro_trips` e `micro_trip_stops`). Código: `src/app/api/micro-trips/**`, serviço em `src/server/micro-trips/` (`service.ts`, `schemas.ts`, `engine.ts`).
+
+O **percurso** (distância e tempos) é calculado pelo **motor de roteiros** — o serviço Java [`triply-roteiros`](#serviço-java-triply-roteiros), chamado só pelo back (servidor a servidor, `ROTEIROS_URL`) — e gravado junto da micro viagem sempre que as paradas ou o modo mudam. É uma estimativa: distância em linha reta (Haversine) × **1,3** de desvio urbano; tempo pela velocidade média do modo.
+
+| `mode` | Velocidade | Acréscimo por trecho |
+|---|---|---|
+| `a_pe` (padrão) | 4,5 km/h | — |
+| `bicicleta` | 14 km/h | — |
+| `transporte_publico` | 18 km/h | +6 min (espera) |
+| `carro` | 22 km/h | +3 min (estacionar) |
+
+Objeto `MicroTrip` (exemplo — micro viagem planejada do seed, resumida a 2 das 5 paradas):
+
+```json
+{
+  "id": "8a7f3c52-41d6-4c8e-9b2a-6e0d1f5a7c31",
+  "status": "planejada",
+  "title": "Um dia na Paulista",
+  "city": "São Paulo", "region": "São Paulo", "country": "Brasil", "countryCode": "BR",
+  "latitude": -23.5475, "longitude": -46.63611,
+  "date": "2027-03-13",
+  "mode": "a_pe",
+  "notes": "Começar cedo no MASP e terminar com um café perto da Casa das Rosas.",
+  "rating": null, "completedAt": null,
+  "stops": [
+    { "id": "f1c2a3b4-0001-4d5e-8f60-7a8b9c0d1e01", "position": 0, "name": "MASP", "address": "Avenida Paulista, 1578 - Bela Vista",
+      "category": "Museu", "latitude": -23.5614, "longitude": -46.6559, "durationMinutes": 120, "notes": null,
+      "legDistanceKm": null, "legMinutes": null },
+    { "id": "f1c2a3b4-0002-4d5e-8f60-7a8b9c0d1e02", "position": 1, "name": "Parque Trianon", "address": "Rua Peixoto Gomide, 949 - Jardim Paulista",
+      "category": "Parque", "latitude": -23.5623, "longitude": -46.6573, "durationMinutes": 30, "notes": null,
+      "legDistanceKm": 0.23, "legMinutes": 3 },
+    "…"
+  ],
+  "route": { "distanceKm": 4.61, "travelMinutes": 61, "visitMinutes": 345, "totalMinutes": 406 },
+  "createdAt": "2026-10-01T12:00:00.000Z", "updatedAt": "2026-10-01T12:00:00.000Z"
+}
+```
+
+- `latitude`/`longitude` da micro viagem são o **centro da cidade** (centralizam o mapa e restringem a busca de lugares).
+- `legDistanceKm`/`legMinutes` de cada parada = trecho **desde a parada anterior** (`null` na primeira).
+- `route` é `null` com menos de 2 paradas ou quando o motor estava fora do ar ao salvar.
+
+### `GET /api/micro-trips?status=planejada|realizada`
+
+Lista as micro viagens do usuário, com paradas e percurso. Ordenação: **planejadas** primeiro (`date` crescente, sem data no fim), depois **realizadas** (`completedAt` decrescente); empate → criada mais recentemente primeiro.
+
+```bash
+curl -b cookies.txt 'http://localhost:3000/api/micro-trips?status=planejada'
+```
+
+`200 OK` → `{ "microTrips": [ MicroTrip, … ] }`. Status inválido: `400` com `fields.status = "Status inválido. Use planejada ou realizada."`.
+
+### `POST /api/micro-trips`
+
+Cria uma micro viagem **planejada**, **sem paradas** (`stops: []`, `route: null`).
+
+| Campo | Regra |
+|---|---|
+| `title` | 1–120 caracteres (obrigatório) |
+| `city` | 1–120 caracteres (obrigatório) — o front usa o `name` de `GET /api/destinations/search` |
+| `latitude` / `longitude` | −90..90 / −180..180 (obrigatórios) — centro da cidade |
+| `region`, `country` | texto até 120; vazio vira `null` |
+| `countryCode` | 2 letras (vira maiúsculas) |
+| `date` | `YYYY-MM-DD` real (opcional) |
+| `mode` | `a_pe` (padrão) \| `bicicleta` \| `transporte_publico` \| `carro` |
+| `notes` | até 2000 caracteres |
+
+```bash
+curl -b cookies.txt -X POST http://localhost:3000/api/micro-trips \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "title": "Domingo de bicicleta no Ibirapuera", "city": "São Paulo", "region": "São Paulo",
+    "country": "Brasil", "countryCode": "BR", "latitude": -23.5475, "longitude": -46.63611,
+    "date": "2027-04-18", "mode": "bicicleta"
+  }'
+```
+
+`201 Created` → `{ "microTrip": MicroTrip }` (com `stops: []` e `route: null`). Erro de validação:
+
+```json
+{ "error": { "code": "VALIDATION_ERROR", "message": "Dados inválidos. Revise os campos informados.",
+             "fields": { "title": "Informe o título.", "latitude": "A latitude deve ser um número.", "longitude": "A longitude deve ser um número." } } }
+```
+
+Outras mensagens: `fields.mode = "Modo inválido. Use a_pe, bicicleta, transporte_publico ou carro."`, `fields.date = "A data não é válida."`, `fields.countryCode = "O código do país deve ter 2 letras (ex.: BR)."`.
+
+### `GET /api/micro-trips/{id}`
+
+```bash
+curl -b cookies.txt http://localhost:3000/api/micro-trips/8a7f3c52-41d6-4c8e-9b2a-6e0d1f5a7c31
+```
+
+`200 OK` → `{ "microTrip": MicroTrip }` · `404 NOT_FOUND` (`"Micro viagem não encontrada."`) se não existir, se o id for malformado ou se for de outro usuário.
+
+### `PATCH /api/micro-trips/{id}`
+
+Atualiza qualquer subconjunto dos campos de `POST` e mais `status` e `rating`. **Não mexe nas paradas** (para isso, `PUT …/stops`). Campo omitido = mantém; `null` = limpa.
+
+```bash
+curl -b cookies.txt -X PATCH http://localhost:3000/api/micro-trips/8a7f3c52-41d6-4c8e-9b2a-6e0d1f5a7c31 \
+  -H 'Content-Type: application/json' \
+  -d '{"status": "realizada", "rating": 5}'
+```
+
+`200 OK` → `{ "microTrip": MicroTrip }`. Regras:
+- `status: "realizada"` preenche `completedAt` (quem já era realizada mantém a data original);
+- `status: "planejada"` volta para planejada e **limpa** `completedAt` e `rating`;
+- `rating` (inteiro de 1 a 5) só vale para realizadas (ou junto com `status: "realizada"`). Numa planejada: `400` com `message = "Marque a micro viagem como realizada para avaliar."` e `fields.rating = "Só é possível avaliar micro viagens realizadas."`. Fora de 1..5: `"A avaliação deve ser de 1 a 5 estrelas."`;
+- mudar o `mode` **recalcula os tempos** de cada trecho no motor (se houver ao menos 2 paradas). Com o motor fora do ar, a mudança é salva e o percurso fica `null`.
+
+### `DELETE /api/micro-trips/{id}`
+
+```bash
+curl -b cookies.txt -X DELETE http://localhost:3000/api/micro-trips/<id>   # 204 No Content
+```
+
+Exclui a micro viagem e as paradas (`ON DELETE CASCADE`). `404` se não existir/for de outro usuário.
+
+### `PUT /api/micro-trips/{id}/stops`
+
+**Substitui** todas as paradas pela lista enviada, **na ordem de visita**, e recalcula o percurso. De 0 a 25 paradas; cada parada salva ganha um id novo.
+
+| Campo (cada item de `stops`) | Regra |
+|---|---|
+| `name` | 1–160 caracteres (obrigatório) |
+| `latitude` / `longitude` | −90..90 / −180..180 (obrigatórios) |
+| `address` | até 300 caracteres |
+| `category` | até 60 caracteres (o front envia a do `GET /api/places`, ex.: `"Museu"`) |
+| `durationMinutes` | inteiro de 0 a 720; **padrão 60** |
+| `notes` | até 500 caracteres |
+
+```bash
+curl -b cookies.txt -X PUT http://localhost:3000/api/micro-trips/<id>/stops \
+  -H 'Content-Type: application/json' \
+  -d '{"stops": [
+    {"name": "MASP", "address": "Avenida Paulista, 1578 - Bela Vista", "category": "Museu", "latitude": -23.5614, "longitude": -46.6559, "durationMinutes": 90},
+    {"name": "Japan House", "address": "Avenida Paulista, 52 - Bela Vista", "category": "Galeria", "latitude": -23.5707, "longitude": -46.6455, "durationMinutes": 45},
+    {"name": "Parque Ibirapuera", "address": "Vila Mariana", "category": "Parque", "latitude": -23.5874, "longitude": -46.6576, "durationMinutes": 120}
+  ]}'
+```
+
+`200 OK` → `{ "microTrip": MicroTrip }`. De bicicleta, o exemplo dá trechos de 1,93 km/8 min e 2,9 km/12 min e `route = { "distanceKm": 4.83, "travelMinutes": 20, "visitMinutes": 255, "totalMinutes": 275 }`.
+
+- Com menos de 2 paradas não há percurso (`route: null`).
+- **Motor fora do ar** (ou lento demais — prazo de 25 s): as paradas são salvas **mesmo assim**, sem trechos (`legDistanceKm`/`legMinutes` `null`) e com `route: null`. A resposta continua `200`; o percurso volta na próxima vez que as paradas (ou o modo) forem salvas com o motor no ar.
+- Erros `400`: `fields.stops = "O roteiro pode ter no máximo 25 paradas."` ou `"Informe a lista de paradas."`; por item, `fields["stops.1.name"] = "Informe o nome da parada."`, `fields["stops.1.durationMinutes"] = "O tempo na parada deve ser de 0 a 720 minutos."`.
+
+### `POST /api/micro-trips/{id}/optimize`
+
+Reordena as paradas salvas para o **menor percurso** e grava a nova ordem, com o percurso recalculado. Sem corpo.
+
+- A **primeira parada fica fixa** (é o ponto de partida); o roteiro não volta ao início. Os ids das paradas são mantidos.
+- Algoritmo (no Java): **vizinho mais próximo** a partir da primeira parada + **2-opt** até não melhorar; também aplica o 2-opt à ordem atual e fica com a melhor. O custo é a distância. O resultado nunca é pior que a ordem atual.
+- Exige **ao menos 3 paradas**: senão `400` com `message` e `fields.stops = "Adicione ao menos 3 paradas para otimizar o roteiro."`.
+- Aqui o motor é indispensável: fora do ar → `502 EXTERNAL_API_ERROR` e nada muda:
+
+```json
+{ "error": { "code": "EXTERNAL_API_ERROR", "message": "O motor de roteiros não respondeu. Se ele estava parado, pode levar até 1 minuto para acordar: tente de novo em instantes." } }
+```
+
+```bash
+curl -b cookies.txt -X POST http://localhost:3000/api/micro-trips/8a7f3c52-41d6-4c8e-9b2a-6e0d1f5a7c31/optimize
+```
+
+No seed, "Um dia na Paulista" (a pé) sai de MASP → Parque Trianon → Instituto Moreira Salles → Japan House → Casa das Rosas (4,61 km, 61 min andando) para MASP → **Instituto Moreira Salles → Parque Trianon** → Japan House → Casa das Rosas (**4,43 km, 59 min**).
+
+### `GET /api/places?q=&lat=&lon=`
+
+Busca lugares (museus, parques, restaurantes…) para virar parada, **perto de `lat`/`lon`** — o centro da cidade da micro viagem. Os três parâmetros são obrigatórios; `q` com 2 a 100 caracteres. Até 8 resultados, dentro de uma caixa de ±0,35° (~35 km) em volta do ponto, com prioridade para os mais próximos.
+
+Quem busca é o motor de roteiros, que consulta a API **Photon** (komoot, dados do OpenStreetMap), descarta lugares sem nome ou coordenadas, traduz a categoria para pt-BR (`museum` → `"Museu"`; sem tradução → `null`), monta o endereço ("Rua, número - bairro") e guarda o resultado em cache por 10 minutos.
+
+```bash
+curl -b cookies.txt 'http://localhost:3000/api/places?q=MASP&lat=-23.5475&lon=-46.63611'
+```
+
+```json
+{ "results": [
+  { "id": "N4337375691", "name": "Museu de Arte de São Paulo Assis Chateaubriand", "address": "Avenida Paulista, 1578 - Bela Vista",
+    "category": "Museu", "latitude": -23.5613991, "longitude": -46.6558819 }
+] }
+```
+
+`id` = tipo + id do OpenStreetMap (`N` nó, `W` via, `R` relação). Erros: `400` (`fields.q = "Digite ao menos 2 caracteres."`, `fields.lat = "Informe a latitude (lat)."`…) · `502 EXTERNAL_API_ERROR` se o motor ou o Photon estiverem fora do ar (prazo de 12 s; lista vazia seria enganosa).
+
+**Acordar o motor:** `GET /api/micro-trips`, `POST /api/micro-trips` e `GET /api/micro-trips/{id}` disparam, **depois de responder** (`after()` do Next), um `GET /health` no motor (prazo de 60 s). Quem abre as micro viagens logo vai buscar lugares ou salvar paradas, então o Render tem esse tempo para acordar.
+
+---
+
 ## Destinos (APIs externas)
 
 Exigem sessão (protege a cota das APIs gratuitas). São as rotas que expõem ao front o consumo das APIs externas (ver [APIs externas consumidas](#apis-externas-consumidas)).
@@ -402,20 +596,74 @@ Todas **gratuitas e consumidas só pelo back-end** (o navegador nunca chama dire
 - **Respeita `429 Too Many Requests`:** o host entra em pausa pelo `Retry-After` (a Wikimedia limita rajadas de requisições).
 - **Cadeia de fallback da cotação:** AwesomeAPI → ExchangeRate-API → Frankfurter → `null`.
 
-Atribuições exibidas na interface: "Dados meteorológicos: Open-Meteo (CC BY 4.0)", "Cotações por ExchangeRate-API" (quando for a fonte), e autor/licença/link de cada imagem (CC BY / CC BY-SA do Commons).
+**Micro viagens:**
+
+| Serviço | Para quê | Quem chama | Chave | Cache |
+|---|---|---|---|---|
+| **Photon** (komoot) | Busca de lugares (paradas) perto do centro da cidade | o **serviço Java** (`GET photon.komoot.io/api/?q=&lat=&lon=&limit=&bbox=`, timeout 5 s, `User-Agent` próprio) | não | 10 min (memória do Java, até 500 buscas) |
+| **OpenStreetMap — tiles** | Imagens do mapa (Leaflet) | o **navegador** (`tile.openstreetmap.org/{z}/{x}/{y}.png`) | não | cache HTTP do navegador |
+
+Dados do Photon e do mapa: **© colaboradores do OpenStreetMap, ODbL** — o mapa exibe a atribuição "© OpenStreetMap" com link.
+
+Atribuições exibidas na interface: "Dados meteorológicos: Open-Meteo (CC BY 4.0)", "Cotações por ExchangeRate-API" (quando for a fonte), autor/licença/link de cada imagem (CC BY / CC BY-SA do Commons) e "© OpenStreetMap" no mapa.
+
+---
+
+## Serviço Java (`triply-roteiros`)
+
+Motor de roteiros em **Java 21 + Spring Boot** (pasta [`roteiros/`](../roteiros/)), hospedado no **Render** (plano gratuito, Docker, Blueprint em [`render.yaml`](../render.yaml)). É **stateless**: não tem banco, sessão nem segredo — recebe coordenadas e devolve cálculos. **Não é uma API pública do Triply:** o front nunca o chama; quem chama é o back do Next (`src/server/micro-trips/engine.ts`), servidor a servidor, em `ROTEIROS_URL`. O cliente valida cada resposta com zod e trata qualquer falha (timeout, status de erro, formato inesperado) como "motor indisponível" (`null`).
+
+| Método e rota | Corpo / query | Resposta |
+|---|---|---|
+| `POST /v1/route/summary` | `{ "mode": "a_pe", "stops": [{ "latitude", "longitude", "durationMinutes" }, …] }` (1 a 25 paradas) | `{ "legs": [{ "distanceKm", "minutes" }, …], "distanceKm", "travelMinutes", "visitMinutes", "totalMinutes" }` — `legs[i]` é o trecho da parada *i* para a *i+1* |
+| `POST /v1/route/optimize` | o mesmo corpo | `{ "order": [0, 2, 1, 3, 4], "summary": { …como acima, já na nova ordem } }` — `order` é uma permutação dos índices recebidos, sempre com `order[0] = 0` |
+| `GET /v1/places?q=&lat=&lon=&limit=` | `q` 2–100 caracteres, `limit` 1–15 (padrão 8; o Next pede 8) | `{ "results": [{ "id", "name", "address", "category", "latitude", "longitude" }] }` |
+| `GET /health` | — | `{ "status": "ok" }` (usado pelo *health check* do Render e pelo `wakeEngine` do Next) |
+
+```bash
+curl -s -X POST http://localhost:8080/v1/route/summary -H 'Content-Type: application/json' -d '{
+  "mode": "a_pe",
+  "stops": [
+    {"latitude": -23.5614, "longitude": -46.6559, "durationMinutes": 120},
+    {"latitude": -23.5623, "longitude": -46.6573, "durationMinutes": 30}
+  ]}'
+# {"legs":[{"distanceKm":0.23,"minutes":3}],"distanceKm":0.23,"travelMinutes":3,"visitMinutes":150,"totalMinutes":153}
+```
+
+**Cálculo:** distância do trecho = Haversine (raio da Terra 6371 km) × **1,3**, arredondada a 2 casas; minutos = `arredonda(km / velocidade × 60 + acréscimo do modo)` (tabela em [Micro viagens](#micro-viagens)). Trecho com menos de 50 m conta como o mesmo lugar (0 min). `distanceKm` total = soma dos trechos; `visitMinutes` = soma de `durationMinutes`.
+
+**Erros** no mesmo formato `ApiError` do Next: `400 VALIDATION_ERROR` (`message = "Confira os dados enviados."`, com `fields`, ex.: `mode`, `stops`, `stops[0].latitude`), `404`/`405` para rota/método inexistente, `502 EXTERNAL_API_ERROR` quando o Photon falha (`"Não foi possível buscar lugares agora. Tente de novo em instantes."`) e `500 INTERNAL_ERROR`. O Next não repassa essas mensagens: para o front, qualquer falha do motor vira o `502` de [`optimize`](#post-apimicro-tripsidoptimize) e [`places`](#get-apiplacesqlatlon), ou `route: null` ao salvar paradas.
+
+**Render gratuito:** o serviço "dorme" depois de ~15 min sem requisições e leva perto de 1 minuto para acordar; por isso os prazos do cliente são de 25 s (percurso), 12 s (lugares) e 60 s (`/health`), e as rotas de leitura das micro viagens o acordam em segundo plano.
+
+---
+
+## Variáveis de ambiente
+
+| Variável | Obrigatória | Para quê |
+|---|---|---|
+| `JWT_SECRET` | **sim** | Assina a sessão (HS256); mínimo de 32 caracteres. |
+| `DB_DRIVER` | não | `memory` (padrão) ou `postgres` (produção). |
+| `DATABASE_URL` | no modo `postgres` | Conexão do app (na Neon, a URL **pooled**). |
+| `DATABASE_URL_UNPOOLED` | não | Conexão direta, usada pelas migrações (`npm run db:migrate`). |
+| `ROTEIROS_URL` | não | URL base do motor de roteiros (serviço Java). Padrão: `http://localhost:8080`. Em produção, a URL do serviço no Render (ex.: `https://triply-roteiros.onrender.com`). |
+
+No serviço Java: `PORT` (definida pelo Render; local 8080) e `PHOTON_URL` (padrão `https://photon.komoot.io`). Nenhuma é segredo.
 
 ---
 
 ## Como testar
 
 ```bash
-# Parte 1 (padrão): banco em memória — não há o que migrar nem semear; basta `npm run dev`.
-# Modo Postgres (DB_DRIVER=postgres + DATABASE_URL):
+# Padrão local: banco em memória — não há o que migrar nem semear; basta `npm run dev`.
+# Modo Postgres, o de produção (DB_DRIVER=postgres + DATABASE_URL):
 npm run db:migrate   # aplica as migrações (drizzle/)
-npm run db:seed      # recria as 6 contas demo e as viagens de cada uma (idempotente)
+npm run db:seed      # recria as 6 contas demo, com as viagens e as micro viagens de cada uma (idempotente)
+# Motor de roteiros (opcional; sem ele as micro viagens ficam sem percurso, otimização e busca):
+cd roteiros && JAVA_HOME=/opt/homebrew/opt/openjdk@21 ./mvnw spring-boot:run   # http://localhost:8080
 ```
 
-Contas demo — todas com a senha **`triply123`**: `enzo@triply.app` (Enzo Rodrigues), `tabata@triply.app`, `pietra@triply.app`, `vitor@triply.app`, `wesley@triply.app` e `adilson@triply.app`. **Cada conta tem a sua própria cópia** das 7 viagens — 2 realizadas (Espanha, França) e 5 planejadas (Maragogi, México, Indonésia, Barra Grande, Natal), com ids fixos (os da conta do Enzo estão em `src/db/seed-data.ts`; os das outras contas são derivados dele de forma determinística). Como toda viagem é do usuário logado, editar, concluir ou apagar numa conta não afeta as demais, e o id de uma viagem de outra conta responde `404`. Esses e-mails já existem: `POST /api/auth/register` com um deles responde `409`.
+Contas demo — todas com a senha **`triply123`**: `enzo@triply.app` (Enzo Rodrigues), `tabata@triply.app`, `pietra@triply.app`, `vitor@triply.app`, `wesley@triply.app` e `adilson@triply.app`. **Cada conta tem a sua própria cópia** das 7 viagens — 2 realizadas (Espanha, França) e 5 planejadas (Maragogi, México, Indonésia, Barra Grande, Natal), com ids fixos (os da conta do Enzo estão em `src/db/seed-data.ts`; os das outras contas são derivados dele de forma determinística). Cada conta também tem **2 micro viagens** em São Paulo: "Um dia na Paulista" (planejada, a pé, 5 paradas fora da melhor ordem — boa para testar `optimize`) e "Centro histórico de São Paulo" (realizada, transporte público, 5 paradas). Como toda viagem é do usuário logado, editar, concluir ou apagar numa conta não afeta as demais, e o id de uma viagem de outra conta responde `404`. Esses e-mails já existem: `POST /api/auth/register` com um deles responde `409`.
 
 ```bash
 BASE=http://localhost:3000
@@ -424,8 +672,11 @@ curl -s -c c.txt -X POST $BASE/api/auth/login -H 'Content-Type: application/json
 curl -s -b c.txt $BASE/api/profile
 curl -s -b c.txt "$BASE/api/trips?status=realizada"
 curl -s -b c.txt "$BASE/api/destinations/search?q=Bali"
+curl -s -b c.txt "$BASE/api/micro-trips"
+curl -s -b c.txt -X POST "$BASE/api/micro-trips/8a7f3c52-41d6-4c8e-9b2a-6e0d1f5a7c31/optimize"
+curl -s -b c.txt "$BASE/api/places?q=Ibirapuera&lat=-23.5475&lon=-46.63611"
 ```
 
 Scripts `db:*` (só no modo Postgres): `db:generate` (gera migração a partir de `src/db/postgres/schema.ts`), `db:migrate`, `db:seed`, `db:studio`.
 
-Mapa do código do back-end: `src/db` (camada de dados: interfaces de repositório, `memory/` e `postgres/`, dados de demonstração) · `src/server/auth` (bcrypt, JWT, cookie, `requireUser`) · `src/server/http` (erros `ApiError`, respostas, validação zod) · `src/server/trips` e `src/server/users` (schemas, serializers, serviços) · `src/server/external` (clientes das APIs externas) · `src/server/destinations` (insights) · `src/app/api/**/route.ts` (rotas) · `src/proxy.ts` (proteção de páginas).
+Mapa do código do back-end: `src/db` (camada de dados: interfaces de repositório, `memory/` e `postgres/`, dados de demonstração) · `src/server/auth` (bcrypt, JWT, cookie, `requireUser`) · `src/server/http` (erros `ApiError`, respostas, validação zod) · `src/server/trips` e `src/server/users` (schemas, serializers, serviços) · `src/server/external` (clientes das APIs externas) · `src/server/destinations` (insights) · `src/server/micro-trips` (micro viagens e `engine.ts`, o cliente do motor de roteiros) · `roteiros/` (serviço Java) · `src/app/api/**/route.ts` (rotas) · `src/proxy.ts` (proteção de páginas).

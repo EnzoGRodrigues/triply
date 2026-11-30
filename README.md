@@ -1,13 +1,14 @@
 # Triply
 
-**Planeje, viva e registre suas viagens.** O Triply é um web app responsivo em que a pessoa planeja viagens, descobre moeda, cotação e clima do destino e, depois de viajar, registra como foi — o perfil mostra as viagens realizadas e quantas cidades e países já foram visitados.
+**Planeje, viva e registre suas viagens.** O Triply é um web app responsivo em que a pessoa planeja viagens, descobre moeda, cotação e clima do destino e, depois de viajar, registra como foi — o perfil mostra as viagens realizadas e quantas cidades e países já foram visitados. Na parte 2 entraram as **micro viagens**: roteiros de um dia dentro de uma cidade, com mapa, busca de lugares, otimização da ordem das paradas e distância e tempo estimados, calculados por um **serviço em Java**.
 
 Trabalho da disciplina **DSW3 – Desenvolvimento Web 3**. O protótipo original é mobile (Figma); aqui ele foi adaptado para web, *desktop first* e funcionando bem no celular.
 
 | | |
 |---|---|
 | 🚀 **App no ar (Vercel)** | **https://triply-kappa-sepia.vercel.app** — entre com `enzo@triply.app` / `triply123` · [docs da API](https://triply-kappa-sepia.vercel.app/api-docs) |
-| 📘 **Guia do projeto (estudo e apresentação)** | [`docs/guia/`](docs/guia/README.md): como funciona, APIs, conexão front ↔ back e onde os dados ficam |
+| 📘 **Guia do projeto (estudo e apresentação)** | [`docs/guia/`](docs/guia/README.md): como funciona, APIs, conexão front ↔ back, onde os dados ficam e micro viagens + Java |
+| ☕ **Motor de roteiros (Java)** | código em [`roteiros/`](roteiros/) · no ar no Render (URL do serviço no Render; ex.: `https://triply-roteiros.onrender.com`) — só o back do Next o chama |
 | 📚 **Documentação interativa da API** | [`/api-docs`](http://localhost:3000/api-docs) (OpenAPI 3.1, com "Try it") · spec em [`/api/openapi.json`](http://localhost:3000/api/openapi.json) |
 | 📖 **Referência dos endpoints** | [`docs/API.md`](docs/API.md) |
 | 🧭 **Arquitetura e APIs externas (página do app)** | [`/sobre`](http://localhost:3000/sobre) |
@@ -21,11 +22,12 @@ Trabalho da disciplina **DSW3 – Desenvolvimento Web 3**. O protótipo original
 - [Telas e funcionalidades](#telas-e-funcionalidades)
 - [Stack](#stack)
 - [Arquitetura](#arquitetura)
+- [Micro viagens e o motor de roteiros (Java)](#micro-viagens-e-o-motor-de-roteiros-java)
 - [Rodando localmente](#rodando-localmente)
 - [Conta de demonstração](#conta-de-demonstração)
 - [API própria](#api-própria)
 - [APIs externas consumidas](#apis-externas-consumidas)
-- [Deploy na Vercel](#deploy-na-vercel)
+- [Deploy (Vercel + Neon + Render)](#deploy-vercel--neon--render)
 - [Segurança](#segurança)
 - [Estrutura do projeto](#estrutura-do-projeto)
 - [Créditos e licenças](#créditos-e-licenças)
@@ -36,9 +38,12 @@ Trabalho da disciplina **DSW3 – Desenvolvimento Web 3**. O protótipo original
 
 | Requisito | Como o Triply atende | Onde ver |
 |---|---|---|
-| **1. APIs próprias** para o front se comunicar com o back | API REST/JSON em `/api/*` (Next.js route handlers): autenticação por cookie, perfil, CRUD de viagens, conclusão em lote, upload de capa e rotas de destinos. Contrato de tipos único em [`src/types/api.ts`](src/types/api.ts); erros sempre no mesmo formato (`ApiError`, em pt-BR). **15 operações documentadas em OpenAPI 3.1.** | [`/api-docs`](http://localhost:3000/api-docs) · [`docs/API.md`](docs/API.md) |
-| **2. Consumo de API externa (gratuita)** | O **back-end** consome 6 provedores gratuitos — Open-Meteo (geocodificação, previsão e histórico), AwesomeAPI, ExchangeRate-API e Frankfurter (câmbio), Wikipédia e Wikimedia Commons (imagem e créditos) — e os expõe ao front só por rotas próprias (`/api/destinations/*` e enriquecimento automático das viagens). Timeout, cache, *fallback* e tolerância a falhas. | [APIs externas](#apis-externas-consumidas) · `src/server/external/` |
-| **3. Hospedagem na Vercel** | Deploy na Vercel. Na **parte 1** o app usa um **banco em memória** (sem nenhum banco para provisionar); o código do PostgreSQL gerenciado (Neon) já está no projeto, pronto para a **parte 2**. | [Deploy na Vercel](#deploy-na-vercel) |
+| **1. APIs próprias** para o front se comunicar com o back | API REST/JSON em `/api/*` (Next.js route handlers): autenticação por cookie, perfil, CRUD de viagens, conclusão em lote, upload de capa, micro viagens (paradas, otimização) e rotas de destinos e lugares. Contrato de tipos único em [`src/types/api.ts`](src/types/api.ts); erros sempre no mesmo formato (`ApiError`, em pt-BR). **23 operações documentadas em OpenAPI 3.1.** | [`/api-docs`](http://localhost:3000/api-docs) · [`docs/API.md`](docs/API.md) |
+| **2. Consumo de API externa (gratuita)** | O **back-end** consome 7 provedores gratuitos — Open-Meteo (geocodificação, previsão e histórico), AwesomeAPI, ExchangeRate-API e Frankfurter (câmbio), Wikipédia e Wikimedia Commons (imagem e créditos) e, pelo serviço Java, o Photon (lugares do OpenStreetMap) — e os expõe ao front só por rotas próprias (`/api/destinations/*`, `/api/places` e enriquecimento automático das viagens). Timeout, cache, *fallback* e tolerância a falhas. | [APIs externas](#apis-externas-consumidas) · `src/server/external/` · `roteiros/` |
+| **3. Hospedagem na Vercel** | O app Next.js (páginas e API) roda na Vercel. O serviço Java fica no **Render** (plano gratuito, Docker), porque a Vercel não executa Java. | [Deploy](#deploy-vercel--neon--render) |
+| **4. Banco de dados** *(parte 2)* | **PostgreSQL** gerenciado (**Neon**, pelo Marketplace da Vercel) com **Drizzle ORM** e migrações SQL versionadas (`drizzle/0000`–`0002`). Usuários, viagens, micro viagens e paradas persistem entre deploys e instâncias. O banco em memória continua existindo, só para rodar localmente sem instalar nada. | [Rodando localmente](#modo-postgres-o-mesmo-da-produção) · [`docs/guia/04`](docs/guia/04-armazenamento-de-dados.md) |
+| **5. Módulo em Java** *(parte 2)* | **`triply-roteiros`** (Java 21 + Spring Boot): motor de roteiros *stateless* que calcula distâncias e tempos, otimiza a ordem das paradas (vizinho mais próximo + 2-opt) e busca lugares no Photon. Testes com JUnit e MockMvc. | [`roteiros/`](roteiros/) · [Micro viagens e Java](#micro-viagens-e-o-motor-de-roteiros-java) |
+| **6. Micro viagens** *(parte 2)* | Roteiro de um dia dentro de uma cidade: paradas em ordem, **mapa** (Leaflet + OpenStreetMap), busca de lugares, "Otimizar roteiro" e resumo do percurso por modo (a pé, bicicleta, transporte público, carro). | `/micro-viagens` · [`docs/guia/05`](docs/guia/05-micro-viagens-e-java.md) |
 
 ## Telas e funcionalidades
 
@@ -50,6 +55,9 @@ Trabalho da disciplina **DSW3 – Desenvolvimento Web 3**. O protótipo original
 | `/planos` | Planos de viagem (planejadas) | protegido |
 | `/planos/novo` · `/planos/[id]` | Planejar e editar viagem — **destino com autocomplete** e painel "Sobre o destino" (bandeira, moeda e cotação, clima, foto) alimentado pelas APIs externas | protegido |
 | `/registrar` | Marcar viagens como realizadas, com avaliação, companhia, gastos e relato | protegido |
+| `/micro-viagens` | Micro viagens (roteiros de um dia), planejadas e realizadas | protegido |
+| `/micro-viagens/nova` | Criar micro viagem: título, cidade (mesmo autocomplete de destinos), data e modo | protegido |
+| `/micro-viagens/[id]` | Montar o roteiro: **mapa**, busca de lugares, paradas em ordem, "Otimizar roteiro", resumo (distância e tempo) e marcar como realizada | protegido |
 | `/sobre` | Arquitetura, endpoints e APIs externas (útil na apresentação) | público |
 | `/api-docs` | Documentação interativa da API | público |
 
@@ -59,12 +67,14 @@ Trabalho da disciplina **DSW3 – Desenvolvimento Web 3**. O protótipo original
 |---|---|
 | Framework | **Next.js 16** (App Router, route handlers, `proxy.ts`, Cache Components), **React 19**, **TypeScript** |
 | Estilo | Tailwind CSS v4 (tokens do design system em `src/app/globals.css`), `lucide-react`, `sonner` |
-| Banco | **Parte 1: banco em memória** (padrão — `DB_DRIVER=memory`; já nasce com os dados de demonstração). **Parte 2: PostgreSQL** (local e Neon) + **Drizzle ORM** e `drizzle-kit` para migrações (`DB_DRIVER=postgres`). Os dois ficam atrás da mesma camada de repositórios. |
+| Banco | **Produção: PostgreSQL** (Neon) + **Drizzle ORM** e `drizzle-kit` para migrações (`DB_DRIVER=postgres`). **Local: banco em memória** por padrão (`DB_DRIVER=memory`; já nasce com os dados de demonstração). Os dois ficam atrás da mesma camada de repositórios. |
+| Mapa | **Leaflet** + `react-leaflet`, com *tiles* do OpenStreetMap |
+| Motor de roteiros | **Java 21 + Spring Boot 3.5** (Web, Validation), Maven Wrapper, JUnit/MockMvc, imagem Docker (pasta `roteiros/`) |
 | Validação | **zod v4** |
 | Autenticação | e-mail + senha com **bcryptjs**; sessão em **JWT** (`jose`, HS256) num cookie `httpOnly` |
 | Datas | `date-fns` |
 | Documentação da API | **OpenAPI 3.1** + Scalar API Reference (CDN, versão fixa com SRI) |
-| Hospedagem | **Vercel** |
+| Hospedagem | **Vercel** (Next.js) · **Neon** (PostgreSQL) · **Render** (serviço Java) |
 
 ## Arquitetura
 
@@ -77,10 +87,14 @@ flowchart LR
   subgraph Vercel["Next.js 16 na Vercel"]
     PX["proxy.ts<br/>protege as páginas (JWT)"]
     API["/api/* — route handlers<br/>validação zod · erros ApiError"]
-    SVC["src/server<br/>auth · viagens · insights"]
+    SVC["src/server<br/>auth · viagens · micro viagens · insights"]
   end
 
-  DB[("Banco de dados<br/>memória (parte 1)<br/>Postgres + Drizzle (parte 2)")]
+  DB[("PostgreSQL — Neon<br/>Drizzle ORM<br/>(local: memória)")]
+
+  subgraph Render["Render (plano gratuito)"]
+    JV["triply-roteiros<br/>Java 21 + Spring Boot<br/>stateless: sem banco, sem segredo"]
+  end
 
   subgraph EXT["APIs externas gratuitas — só o back-end chama"]
     OM["Open-Meteo<br/>geocoding · previsão · histórico"]
@@ -89,11 +103,18 @@ flowchart LR
     ST["world-countries (dataset local)<br/>+ flagcdn (bandeira)"]
   end
 
+  PH["Photon (komoot)<br/>lugares do OpenStreetMap"]
+
+  OSM["Tiles do OpenStreetMap<br/>(imagens do mapa)"]
+
   UI -- "páginas" --> PX
   UI -- "fetch JSON + cookie" --> API
+  UI -. "img (Leaflet)" .-> OSM
   API --> SVC
   SVC -- "repositórios" --> DB
   SVC -- "timeout 5 s · cache · fallback · erro vira null" --> EXT
+  SVC -- "ROTEIROS_URL · JSON servidor a servidor" --> JV
+  JV -- "timeout 5 s · cache 10 min" --> PH
 ```
 
 **Fluxo "planejar uma viagem"** — onde as APIs próprias e as externas se encontram:
@@ -129,15 +150,58 @@ sequenceDiagram
 
 Decisões que valem citar na apresentação:
 
-- **O front nunca chama API de terceiros** — tudo passa pelo back, que padroniza o formato, esconde detalhes (e eventuais chaves) e aplica cache/timeout.
+- **O front nunca chama API de terceiros** — tudo passa pelo back, que padroniza o formato, esconde detalhes (e eventuais chaves) e aplica cache/timeout. (Exceção consciente: as *imagens* — fotos, bandeiras e os tiles do mapa — o navegador carrega direto pela URL.)
+- **O front também nunca chama o Java:** o Next confere a sessão e fala com o motor de roteiros servidor a servidor. O Java é *stateless* — não tem banco nem segredo; quem guarda as micro viagens é o Next.
 - **Falha de API externa nunca derruba nada:** cada bloco do `insights` vira `null` isoladamente e salvar uma viagem não depende de nenhuma API externa.
-- **Camada de repositórios** (`src/db`): os serviços falam só com interfaces (`UsersRepository`, `TripsRepository`, `LoginAttemptsRepository`); `DB_DRIVER` escolhe a implementação — memória ou Postgres/Drizzle — sem mudar uma linha dos serviços nem as respostas da API. Só `src/db/postgres/**` importa Drizzle/`pg` (o ESLint garante).
+- **Camada de repositórios** (`src/db`): os serviços falam só com interfaces (`UsersRepository`, `TripsRepository`, `MicroTripsRepository`, `LoginAttemptsRepository`); `DB_DRIVER` escolhe a implementação — memória ou Postgres/Drizzle — sem mudar uma linha dos serviços nem as respostas da API. Só `src/db/postgres/**` importa Drizzle/`pg` (o ESLint garante).
 - **Isolamento por usuário:** toda consulta filtra pelo `user_id` da sessão; recurso de outro usuário responde `404`.
 - **Contrato único** (`src/types/api.ts`) compartilhado por front e back; a especificação OpenAPI é conferida contra as rotas e os schemas zod reais (`npm run docs:check`).
 
+## Micro viagens e o motor de roteiros (Java)
+
+Uma **micro viagem** é um roteiro de um dia dentro de uma cidade ("Um dia na Paulista"): título, cidade, data, **modo** (a pé, bicicleta, transporte público ou carro) e uma lista de **paradas** em ordem. É uma entidade própria (`micro_trips` + `micro_trip_stops`), independente das viagens.
+
+```mermaid
+sequenceDiagram
+  actor U as Usuária
+  participant F as Front (React)
+  participant N as API do Triply (Next)
+  participant J as Motor de roteiros (Java)
+  participant P as Photon (OSM)
+  participant DB as PostgreSQL
+
+  U->>F: digita "MASP"
+  F->>N: GET /api/places?q=MASP&lat&lon
+  N->>J: GET /v1/places
+  J->>P: busca perto do centro da cidade
+  P-->>J: lugares (GeoJSON)
+  J-->>N: nome, endereço, categoria em pt-BR
+  N-->>F: { results }
+  U->>F: adiciona paradas e salva
+  F->>N: PUT /api/micro-trips/{id}/stops
+  N->>J: POST /v1/route/summary (modo + paradas)
+  J-->>N: trechos e totais
+  N->>DB: grava paradas + percurso
+  N-->>F: 200 { microTrip }
+  U->>F: Otimizar roteiro
+  F->>N: POST /api/micro-trips/{id}/optimize
+  N->>J: POST /v1/route/optimize
+  J-->>N: nova ordem + percurso
+  N->>DB: grava a nova ordem
+  N-->>F: 200 { microTrip }
+```
+
+- **Motor de roteiros** (`roteiros/`, serviço `triply-roteiros`): Java 21 + Spring Boot, **sem banco e sem segredo**. Endpoints internos: `POST /v1/route/summary`, `POST /v1/route/optimize`, `GET /v1/places` e `GET /health` (contrato em [`docs/API.md`](docs/API.md#serviço-java-triply-roteiros)).
+- **Distância:** Haversine (linha reta na esfera) × **1,3** de desvio urbano — é uma estimativa, sem roteamento por ruas. **Tempo:** a pé 4,5 km/h · bicicleta 14 km/h · transporte público 18 km/h + 6 min de espera por trecho · carro 22 km/h + 3 min por trecho, mais o tempo previsto em cada parada.
+- **Otimização:** a primeira parada fica fixa (é a partida); **vizinho mais próximo** + melhoria **2-opt** sobre a distância. O resultado nunca é pior que a ordem atual.
+- **Se o Java estiver fora do ar:** as micro viagens continuam funcionando — as paradas são salvas sem percurso (`route: null`); só "Otimizar" e a busca de lugares mostram erro (`502`, com a mensagem de que o motor pode levar até 1 minuto para acordar).
+- **Render gratuito "dorme"** depois de ~15 min sem uso e leva perto de 1 minuto para acordar. Para disfarçar, as rotas `GET`/`POST` das micro viagens disparam um `GET /health` no motor **depois de responder** (`after()` do Next), e os prazos do cliente (`src/server/micro-trips/engine.ts`) são longos: 25 s para percurso, 12 s para a busca.
+
+Explicação para estudo (algoritmo com exemplo, perguntas prováveis): [`docs/guia/05-micro-viagens-e-java.md`](docs/guia/05-micro-viagens-e-java.md).
+
 ## Rodando localmente
 
-**Pré-requisito:** Node.js 20.9+ (testado com 22). **Na parte 1 não há nenhum banco para instalar ou configurar** — o app usa um banco em memória, que já nasce com os dados de demonstração.
+**Pré-requisito:** Node.js 20.9+ (testado com 22). **Por padrão não há nenhum banco para instalar ou configurar** — o app usa um banco em memória, que já nasce com os dados de demonstração. O serviço Java é opcional (veja [abaixo](#motor-de-roteiros-java-opcional)).
 
 ```bash
 # 1. dependências
@@ -158,11 +222,11 @@ Ao subir, o log mostra qual banco está ativo:
 [db] banco em memória — os dados voltam ao estado inicial quando o servidor reinicia
 ```
 
-Entre com a [conta de demonstração](#conta-de-demonstração) e use o app normalmente. **Os dados criados (contas, viagens, capas) ficam só na memória do servidor**: reiniciar o `npm run dev` volta tudo ao estado inicial (as 6 contas de demonstração, cada uma com as suas 7 viagens).
+Entre com a [conta de demonstração](#conta-de-demonstração) e use o app normalmente. **No modo memória, os dados criados (contas, viagens, micro viagens, capas) ficam só na memória do servidor**: reiniciar o `npm run dev` volta tudo ao estado inicial (as 6 contas de demonstração, cada uma com as suas 7 viagens e 2 micro viagens).
 
-### Modo Postgres (parte 2)
+### Modo Postgres (o mesmo da produção)
 
-O código do Postgres já está no projeto. Para usá-lo no lugar da memória:
+Para usar o PostgreSQL no lugar da memória:
 
 ```bash
 # banco local (exemplo com Homebrew no macOS; precisa do PostgreSQL 13+)
@@ -173,10 +237,21 @@ createdb triply
 #   DB_DRIVER=postgres
 #   DATABASE_URL=postgres://SEU_USUARIO@localhost:5432/triply
 
-npm run db:migrate   # cria as tabelas
+npm run db:migrate   # cria as tabelas (0000_init, 0001_login_attempts, 0002_micro_trips)
 npm run db:seed      # grava as 6 contas demo (mesmos dados e ids do modo memória)
 npm run dev          # o log passa a mostrar: [db] PostgreSQL (...) — os dados são persistentes
 ```
+
+### Motor de roteiros (Java, opcional)
+
+Sem ele, as micro viagens **funcionam**, mas sem percurso (distância e tempo), sem "Otimizar roteiro" e sem a busca de lugares. Para subir localmente (precisa do **JDK 21**, ex.: `brew install openjdk@21`; o Maven vem no *wrapper*):
+
+```bash
+cd roteiros && JAVA_HOME=/opt/homebrew/opt/openjdk@21 ./mvnw spring-boot:run   # http://localhost:8080
+curl -s http://localhost:8080/health                                              # {"status":"ok"}
+```
+
+O Next procura o motor em `ROTEIROS_URL` (padrão `http://localhost:8080`, então localmente não é preciso configurar nada). Testes do serviço: `cd roteiros && JAVA_HOME=/opt/homebrew/opt/openjdk@21 ./mvnw test`.
 
 | Variável | Para quê |
 |---|---|
@@ -184,8 +259,9 @@ npm run dev          # o log passa a mostrar: [db] PostgreSQL (...) — os dados
 | `DB_DRIVER` | `memory` (padrão, quando ausente) ou `postgres`. Qualquer outro valor derruba a subida com uma mensagem clara. |
 | `DATABASE_URL` | Só no modo `postgres`: conexão do app. Na Vercel/Neon, use a URL **pooled**. |
 | `DATABASE_URL_UNPOOLED` *(opcional)* | Só no modo `postgres`: conexão direta, usada pelas migrações (`drizzle-kit`) quando existir. |
+| `ROTEIROS_URL` *(opcional)* | URL do motor de roteiros (serviço Java). Padrão: `http://localhost:8080`. Em produção, a URL do serviço no Render (ex.: `https://triply-roteiros.onrender.com`). Não é segredo. |
 
-Nenhuma das APIs externas exige chave.
+Nenhuma das APIs externas exige chave, e o serviço Java não tem variável secreta.
 
 | Script | O que faz |
 |---|---|
@@ -194,7 +270,7 @@ Nenhuma das APIs externas exige chave.
 | `npm run docs:check` | Confere a spec OpenAPI contra as rotas e os schemas zod |
 | `npm run db:generate` | *(modo Postgres)* Gera uma migração SQL a partir de `src/db/postgres/schema.ts` |
 | `npm run db:migrate` | *(modo Postgres)* Aplica as migrações em `drizzle/` |
-| `npm run db:seed` | *(modo Postgres)* Recria as 6 contas de demonstração e as viagens de cada uma (idempotente) |
+| `npm run db:seed` | *(modo Postgres)* Recria as 6 contas de demonstração, com as viagens e as micro viagens de cada uma (idempotente) |
 | `npm run db:studio` | *(modo Postgres)* Abre o Drizzle Studio (navegador de dados) |
 
 Os scripts `db:*` só valem para o modo Postgres; no modo memória não há nada para migrar nem semear.
@@ -212,7 +288,7 @@ São 6 contas fixas, todas com a **mesma senha** (`triply123`, pública — é s
 | Wesley | `wesley@triply.app` | `triply123` |
 | Adilson | `adilson@triply.app` | `triply123` |
 
-**Cada conta tem a sua própria cópia das 7 viagens de demonstração** — **2 realizadas** (Espanha e França) e **5 planejadas** (Maragogi, México/Tulum, Indonésia/Bali, Barra Grande e Natal), com as fotos de capa do Wikimedia Commons. Assim qualquer pessoa do grupo pode apresentar pela própria conta, e o que uma conta edita, conclui ou apaga **não aparece nas outras** (uma conta nunca enxerga as viagens de outra: acessar o id alheio responde "não encontrada").
+**Cada conta tem a sua própria cópia das 7 viagens de demonstração** — **2 realizadas** (Espanha e França) e **5 planejadas** (Maragogi, México/Tulum, Indonésia/Bali, Barra Grande e Natal), com as fotos de capa do Wikimedia Commons — **e de 2 micro viagens em São Paulo**: "Um dia na Paulista" (planejada, a pé, 5 paradas fora da melhor ordem, para mostrar o "Otimizar roteiro") e "Centro histórico de São Paulo" (realizada, transporte público, 5 paradas). Assim qualquer pessoa do grupo pode apresentar pela própria conta, e o que uma conta edita, conclui ou apaga **não aparece nas outras** (uma conta nunca enxerga as viagens de outra: acessar o id alheio responde "não encontrada").
 
 Os dados estão em `src/db/seed-data.ts`, com **ids fixos**: no modo memória o banco se popula sozinho no primeiro acesso; no modo Postgres, `npm run db:seed` grava exatamente os mesmos registros. Como os ids não mudam, a sessão de cada conta e links como `/viagens/<id>` continuam válidos depois de um reinício. Os ids das viagens do Enzo são fixos no código; os das outras contas são derivados de forma determinística (SHA-256 do usuário + viagem, em formato UUID v4), então também nunca mudam. Esses e-mails já existem no seed: tentar se cadastrar com um deles responde "e-mail já cadastrado".
 
@@ -227,6 +303,7 @@ Os dados estão em `src/db/seed-data.ts`, com **ids fixos**: no modo memória o 
 | Autenticação | `POST /api/auth/register` · `POST /api/auth/login` · `POST /api/auth/logout` · `GET /api/auth/me` |
 | Perfil | `GET /api/profile` |
 | Viagens | `GET·POST /api/trips` · `GET·PATCH·DELETE /api/trips/{id}` · `POST /api/trips/complete` · `GET /api/trips/{id}/cover` |
+| Micro viagens | `GET·POST /api/micro-trips` · `GET·PATCH·DELETE /api/micro-trips/{id}` · `PUT /api/micro-trips/{id}/stops` · `POST /api/micro-trips/{id}/optimize` · `GET /api/places` |
 | Destinos / APIs externas | `GET /api/destinations/search` · `GET /api/destinations/insights` |
 
 Teste rápido:
@@ -237,11 +314,12 @@ curl -s -c c.txt -X POST http://localhost:3000/api/auth/login \
   -d '{"email":"enzo@triply.app","password":"triply123"}'
 curl -s -b c.txt http://localhost:3000/api/profile
 curl -s -b c.txt "http://localhost:3000/api/destinations/search?q=Bali"
+curl -s -b c.txt http://localhost:3000/api/micro-trips
 ```
 
 ## APIs externas consumidas
 
-Todas **gratuitas, sem chave**, chamadas **apenas pelo back-end** (`src/server/external/`).
+Todas **gratuitas, sem chave**, chamadas **apenas pelos servidores**: o back Next (`src/server/external/`) e, no caso do Photon, o serviço Java (`roteiros/`).
 
 | Serviço | Para quê | Cache | Licença / atribuição |
 |---|---|---|---|
@@ -255,57 +333,64 @@ Todas **gratuitas, sem chave**, chamadas **apenas pelo back-end** (`src/server/e
 | [Wikimedia Commons](https://commons.wikimedia.org) | Autor e licença de cada foto | 30 dias | Cada foto é **CC BY / CC BY-SA**; mostramos autor, licença e link (exigido pela licença) |
 | [flagcdn](https://flagcdn.com) | Bandeira do país | — | Uso gratuito |
 | [`world-countries`](https://www.npmjs.com/package/world-countries) (npm) | Nome do país em português e moeda principal — dataset estático, sem rede (a REST Countries v3.1 foi desativada) | — | **ODbL 1.0** |
+| [Photon](https://photon.komoot.io) (komoot) | Busca de lugares para as paradas das micro viagens, restrita à região da cidade. **Chamado pelo serviço Java**, exposto ao front por `GET /api/places` | 10 min (memória do Java) | Dados **© colaboradores do OpenStreetMap, ODbL**; uso justo do servidor público (`User-Agent` identificado) |
+| [OpenStreetMap — tiles](https://www.openstreetmap.org/copyright) | Mapa das micro viagens (Leaflet). **Exceção:** o navegador carrega os tiles direto, como imagens | cache HTTP do navegador | **© OpenStreetMap** (ODbL), atribuição exibida no mapa; [política de uso dos tiles](https://operations.osmfoundation.org/policies/tiles/) |
 
 **Resiliência** (`src/server/external/http.ts` e `cache.ts`): timeout de 5 s por chamada · `User-Agent: Triply/1.0 (projeto academico DSW3)` · cache em **duas camadas** — memória (rápida, junta chamadas simultâneas iguais) e **Data Cache do Next**, persistente e compartilhado entre instâncias e deploys (só respostas bem-sucedidas são guardadas; assim, ensaiar a demonstração uma vez já deixa fotos e cotações "aquecidas" e poupa o limite de requisições da Wikimedia) · pausa automática do serviço que responde `429` (respeitando `Retry-After`) · cadeia de *fallback* no câmbio (AwesomeAPI → ExchangeRate-API → Frankfurter) · **qualquer erro vira `null`**, nunca exceção.
 
 **Enriquecimento automático:** ao criar ou editar uma viagem de destino geolocalizado, o back completa moeda/cotação, temperatura média do período e capa (Wikipédia) quando vierem vazias — sem nunca impedir o salvamento. Detalhes em [`docs/API.md`](docs/API.md#enriquecimento-automático-de-viagens).
 
-## Deploy na Vercel
+## Deploy (Vercel + Neon + Render)
 
-O app roda no runtime Node.js padrão da Vercel. O passo a passo é o mesmo nas duas partes; muda só o banco.
+São três peças: o **app Next.js na Vercel**, o **PostgreSQL no Neon** (instalado pelo Marketplace da Vercel) e o **serviço Java no Render**. A ordem abaixo evita deploy apontando para algo que ainda não existe.
 
-### Parte 1 — banco em memória (sem banco para provisionar)
+### 1. Banco — PostgreSQL (Neon via Marketplace)
 
-1. **Repositório:** envie o código para o GitHub e, na Vercel, **Add New → Project → Import** o repositório. O *framework preset* (Next.js) e o comando de build (`next build`) são detectados automaticamente.
-2. **Variável de ambiente:** em **Settings → Environment Variables**, crie `JWT_SECRET` (todos os ambientes) com um valor aleatório de 32+ caracteres: `openssl rand -base64 48`. **Não** defina `DB_DRIVER` nem `DATABASE_URL` — o padrão é o banco em memória.
-3. **Deploy:** faça `git push` (ou **Deploy** no painel). Abra `https://<seu-projeto>.vercel.app/api-docs` para conferir a documentação e entre com a conta demo (`enzo@triply.app` / `triply123`).
-
-> ⚠️ **O que é volátil na Vercel.** Na Vercel o app roda em *funções serverless*, e o banco em memória vive **na memória de cada instância**. Por isso os dados criados no app (contas novas, viagens, capas enviadas, tentativas de login) **somem** quando:
-> - a instância é **reiniciada ou reciclada** (a Vercel desliga instâncias ociosas e sobe outras — um *cold start*);
-> - há um **novo deploy**;
-> - o tráfego cai em **outra instância** (duas requisições seguidas podem ir para instâncias diferentes, cada uma com a sua memória).
->
-> Só os **dados de demonstração** são estáveis: as 6 contas de demonstração e as 7 viagens de cada uma têm ids fixos e reaparecem iguais em qualquer instância, então o login delas e os links `/viagens/<id>` sempre funcionam. Quem se cadastrar no app pode ser "esquecido" a qualquer momento (o próximo acesso responde 401 e o app pede um novo login). Para a apresentação, use uma das contas de demonstração. As edições também voltam ao estado inicial nessas situações. Persistência de verdade é o objetivo da parte 2.
-
-### Parte 2 — PostgreSQL (Neon via Marketplace)
-
-O código do Postgres/Drizzle já está no projeto (`src/db/postgres`). Para ligá-lo na Vercel:
-
-1. **Banco (Neon):** instale a integração **Neon** pelo Marketplace da Vercel ([vercel.com/marketplace/neon](https://vercel.com/marketplace/neon)), escolha a região (de preferência a mesma das funções) e conecte ao projeto. A integração injeta as variáveis no projeto — confira em **Settings → Environment Variables** (os nomes podem variar entre versões da integração; o que importa é ter uma URL *pooled* e uma direta):
+1. **Neon:** instale a integração **Neon** pelo Marketplace da Vercel ([vercel.com/marketplace/neon](https://vercel.com/marketplace/neon)), escolha a região (de preferência a mesma das funções) e conecte ao projeto. A integração injeta as variáveis no projeto — confira em **Settings → Environment Variables** (os nomes podem variar entre versões da integração; o que importa é ter uma URL *pooled* e uma direta):
    - `DATABASE_URL` — conexão **pooled** (usada pelo app; o pool `pg` já é pequeno, `max: 5` em produção);
    - `DATABASE_URL_UNPOOLED` — conexão **direta** (usada nas migrações).
-2. **Driver:** crie a variável `DB_DRIVER=postgres` (todos os ambientes). O log de subida passa a dizer `[db] PostgreSQL (...)`.
-3. **Migrar o banco (uma vez, do seu computador):** a migração **não** roda no build, para um deploy nunca alterar o banco sozinho. Copie o valor de `DATABASE_URL_UNPOOLED` (em **Settings → Environment Variables**) e rode, só na sessão do terminal — nunca grave essa URL em arquivo versionado:
+2. **Migrar o banco (do seu computador):** a migração **não** roda no build, para um deploy nunca alterar o banco sozinho. Copie o valor de `DATABASE_URL_UNPOOLED` (em **Settings → Environment Variables**) e rode, só na sessão do terminal — nunca grave essa URL em arquivo versionado:
 
    ```bash
    DATABASE_URL_UNPOOLED='postgres://…neon.tech/…?sslmode=require' npm run db:migrate
    ```
 
-   Repita o comando sempre que gerar uma nova migração (`npm run db:generate`).
-4. **Dados de demonstração (opcional):**
+   Repita o comando sempre que houver uma migração nova em `drizzle/` (a da parte 2 é a `0002_micro_trips.sql`).
+3. **Dados de demonstração:**
 
    ```bash
    DATABASE_URL='postgres://…neon.tech/…?sslmode=require' npm run db:seed
    ```
 
-5. **Deploy:** faça um novo deploy para o `DB_DRIVER` valer.
+### 2. Motor de roteiros — Render (plano gratuito)
+
+O serviço não tem banco nem segredo: basta criar o *web service*.
+
+- **Pelo Blueprint (recomendado):** no Render, **New → Blueprint**, escolha o repositório. O [`render.yaml`](render.yaml) da raiz já descreve tudo: serviço `triply-roteiros`, `runtime: docker`, `rootDir: roteiros`, plano `free`, *health check* em `/health`, deploy a cada commit que mexa em `roteiros/**` e `PHOTON_URL=https://photon.komoot.io`.
+- **Ou à mão:** **New → Web Service → Public Git Repository** (cole a URL do repositório), **Root Directory** `roteiros`, **Runtime** Docker (usa `roteiros/Dockerfile`), **Instance Type** Free, **Health Check Path** `/health`.
+
+O primeiro build leva alguns minutos (baixa as dependências do Maven). Confira com `curl https://triply-roteiros.onrender.com/health` (troque pela URL do serviço no Render) → `{"status":"ok"}`.
+
+### 3. App — Vercel
+
+1. **Repositório:** na Vercel, **Add New → Project → Import** o repositório. O *framework preset* (Next.js) e o comando de build (`next build`) são detectados automaticamente.
+2. **Variáveis** (**Settings → Environment Variables**, todos os ambientes):
+   - `JWT_SECRET` — valor aleatório de 32+ caracteres (`openssl rand -base64 48`);
+   - `DB_DRIVER=postgres` (as `DATABASE_URL*` já vieram da integração Neon);
+   - `ROTEIROS_URL` — a URL do serviço no Render (ex.: `https://triply-roteiros.onrender.com`, sem barra no fim).
+3. **Deploy:** faça `git push` (ou **Redeploy** no painel) — variável nova só vale num deploy novo. O log de subida deve dizer `[db] PostgreSQL (...)`. Abra `https://<seu-projeto>.vercel.app/api-docs` e entre com a conta demo (`enzo@triply.app` / `triply123`).
+
+### Alternativa: rodar na Vercel em modo memória
+
+Sem definir `DB_DRIVER`, o app usa o banco em memória (foi assim na parte 1). **Nesse modo**, os dados criados no app (contas novas, viagens, micro viagens, capas enviadas, tentativas de login) **somem** quando a instância serverless é reiniciada ou reciclada (*cold start*), a cada novo deploy e quando o tráfego cai em outra instância (cada uma tem a sua memória). Só os dados de demonstração, com ids fixos, reaparecem iguais. Com `DB_DRIVER=postgres` nada disso acontece.
 
 ### Pontos de atenção
 
+- **Render gratuito "dorme"** depois de ~15 min sem uso e a primeira chamada leva perto de 1 minuto. **Antes de apresentar**, abra `/micro-viagens` (a rota acorda o serviço) ou chame `/health` do serviço uns minutos antes. Se ele estiver acordando, as paradas são salvas sem percurso e "Otimizar" pede para tentar de novo em instantes.
 - **Limite de 4,5 MB por requisição** no plano Hobby da Vercel: o front redimensiona a capa para no máximo 1280 px (JPEG) antes do upload, e a API aceita imagens de até 2 MB. (No banco em memória, cada capa enviada ocupa memória da instância.)
 - **SSL (modo Postgres):** a URL do Neon traz `sslmode=require`; o app detecta e conecta com SSL (veja `src/db/postgres/connection.ts`). Localmente não é necessário.
 - **Cookie `Secure`:** em produção a sessão só trafega por HTTPS (a Vercel já serve em HTTPS).
-- **Cache das APIs externas:** além da memória de cada instância, as respostas bem-sucedidas ficam no Data Cache do Next (compartilhado entre instâncias e deploys — este, sim, persiste mesmo com o banco em memória). **Ensaie a apresentação uma vez** antes da demonstração: as buscas, fotos e cotações usadas ficam aquecidas e a Wikimedia (que limita IPs compartilhados da Vercel) não é consultada de novo.
+- **Cache das APIs externas:** além da memória de cada instância, as respostas bem-sucedidas ficam no Data Cache do Next (compartilhado entre instâncias e deploys). **Ensaie a apresentação uma vez** antes da demonstração: as buscas, fotos e cotações usadas ficam aquecidas e a Wikimedia (que limita IPs compartilhados da Vercel) não é consultada de novo.
 
 ## Segurança
 
@@ -316,6 +401,7 @@ O código do Postgres/Drizzle já está no projeto (`src/db/postgres`). Para lig
 - Sessão em **JWT HS256** (7 dias) num cookie `httpOnly`, `SameSite=Lax`, `Secure` em produção. Sessão inválida, expirada ou de usuário que não existe mais responde `401` **e expira o cookie**.
 - Páginas protegidas verificadas em `src/proxy.ts`; a API checa a sessão por conta própria. O parâmetro `?next=` do login só aceita caminhos internos (nunca `//host` nem URL absoluta).
 - Toda validação de entrada com **zod** (mensagens em pt-BR); erros inesperados são registrados só no servidor — nunca vazam detalhes ao cliente.
+- **Serviço Java sem segredos:** ele não acessa o banco nem conhece usuários — recebe só coordenadas e textos de busca, e a resposta é validada com zod no Next (uma ordem de otimização que não seja uma permutação das paradas é descartada). Quem confere a sessão e o dono da micro viagem é sempre o Next.
 - Upload de capa: tipo declarado **e** bytes iniciais conferidos (PNG/JPEG/WebP/GIF, até 2 MB), servido com `nosniff` e cache privado.
 
 ## Estrutura do projeto
@@ -327,25 +413,33 @@ src/
 │  └─ api/                              # route handlers (a API REST)
 ├─ components/ hooks/ lib/              # front-end
 ├─ db/                                  # camada de dados: repositórios + 2 implementações
-│  ├─ memory/                           #   banco em memória (padrão — parte 1)
-│  ├─ postgres/                         #   Drizzle + pg (parte 2)
-│  └─ seed-data.ts                      #   6 contas de demonstração + 7 viagens cada (ids fixos)
+│  ├─ memory/                           #   banco em memória (padrão local)
+│  ├─ postgres/                         #   Drizzle + pg (produção)
+│  └─ seed-data.ts                      #   6 contas de demonstração + 7 viagens e 2 micro viagens cada (ids fixos)
 ├─ server/
 │  ├─ auth/ users/ trips/               # regras de negócio, schemas zod, serializers
+│  ├─ micro-trips/                      # micro viagens + cliente do motor de roteiros (engine.ts)
 │  ├─ destinations/                     # insights (junta as APIs externas)
 │  ├─ external/                         # clientes: geocoding, câmbio, clima, imagem, países
 │  ├─ http/                             # ApiError, respostas, validação, wrapper de rotas
 │  └─ openapi/                          # especificação OpenAPI 3.1
 ├─ proxy.ts                             # proteção das páginas (Next 16: antigo middleware)
 └─ types/api.ts                         # contrato front ↔ back
-drizzle/                                # migrações SQL
+drizzle/                                # migrações SQL (0000_init, 0001_login_attempts, 0002_micro_trips)
 scripts/                                # seed e verificação da spec
-docs/                                   # SPEC.md, API.md, pesquisa
+roteiros/                               # serviço Java (Spring Boot): motor de roteiros
+├─ src/main/java/app/triply/roteiros/   #   api/ (controllers) · route/ (distâncias, otimizador) · places/ (Photon)
+├─ src/test/                            #   JUnit + MockMvc
+└─ Dockerfile                           #   imagem usada no Render
+render.yaml                             # Blueprint do Render
+docs/                                   # SPEC.md, API.md, guia, pesquisa
 ```
 
 ## Créditos e licenças
 
-- Dados e imagens das APIs acima, conforme a tabela de licenças (Open-Meteo CC BY 4.0, Wikimedia Commons CC BY / CC BY-SA, ExchangeRate-API com atribuição, `world-countries` ODbL 1.0).
+- Dados e imagens das APIs acima, conforme a tabela de licenças (Open-Meteo CC BY 4.0, Wikimedia Commons CC BY / CC BY-SA, ExchangeRate-API com atribuição, `world-countries` ODbL 1.0, OpenStreetMap/Photon ODbL).
 - Tipografia: **Lexend** e **Roboto** (Google Fonts, licença OFL / Apache 2.0). Ícones: [Lucide](https://lucide.dev) (ISC). Notificações: [Sonner](https://sonner.emilkowal.ski) (MIT).
 - Documentação interativa: [Scalar API Reference](https://github.com/scalar/scalar) (MIT), carregada de CDN.
+- Mapa: [Leaflet](https://leafletjs.com) (BSD-2-Clause) e [React Leaflet](https://react-leaflet.js.org) (Hippocratic License 2.1); tiles e dados de lugares **© colaboradores do [OpenStreetMap](https://www.openstreetmap.org/copyright)** (ODbL), busca de lugares pelo [Photon](https://photon.komoot.io) (komoot).
+- Motor de roteiros: [Spring Boot](https://spring.io/projects/spring-boot) (Apache 2.0).
 - Design de referência: protótipo mobile no Figma, adaptado para web.

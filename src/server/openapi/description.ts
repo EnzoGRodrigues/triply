@@ -1,7 +1,8 @@
 /** Texto (Markdown) da descrição geral da API, exibido no topo da documentação. */
 export const apiDescription = `
 API REST/JSON do **Triply** — app web para planejar viagens, descobrir moeda e clima do destino e registrar como foi cada aventura.
-Projeto da disciplina **DSW3 – Desenvolvimento Web 3**, feito com Next.js 16 (route handlers) e zod. Os dados ficam, na parte 1, em um **banco em memória** (volta ao estado inicial quando o servidor reinicia); o PostgreSQL com Drizzle ORM já está no projeto para a parte 2 — as respostas da API são as mesmas nos dois modos.
+Projeto da disciplina **DSW3 – Desenvolvimento Web 3**, feito com Next.js 16 (route handlers) e zod. Em produção os dados ficam no **PostgreSQL** (Neon, com Drizzle ORM); localmente o padrão é um **banco em memória** (volta ao estado inicial quando o servidor reinicia) — as respostas da API são as mesmas nos dois modos.
+As **micro viagens** (roteiros de um dia dentro de uma cidade) usam um **motor de roteiros em Java** (Spring Boot, hospedado no Render) para calcular percursos, otimizar a ordem das paradas e buscar lugares; ele é chamado só pelo back, nunca pelo navegador.
 
 > O contrato de tipos usado pelo front-end está em \`src/types/api.ts\`; esta documentação é fiel a ele.
 
@@ -10,7 +11,7 @@ Projeto da disciplina **DSW3 – Desenvolvimento Web 3**, feito com Next.js 16 (
 1. Abra **Autenticação → Entrar** e execute \`POST /api/auth/login\` com a conta de demonstração
    \`enzo@triply.app\` / \`triply123\`.
 2. O navegador guarda o cookie \`triply_session\` e o envia sozinho nas próximas requisições (mesma origem).
-3. Experimente \`GET /api/trips\`, \`GET /api/profile\` e \`GET /api/destinations/search?q=Bali\`.
+3. Experimente \`GET /api/trips\`, \`GET /api/profile\`, \`GET /api/micro-trips\` e \`GET /api/destinations/search?q=Bali\`.
 
 ## Convenções
 
@@ -25,7 +26,7 @@ Projeto da disciplina **DSW3 – Desenvolvimento Web 3**, feito com Next.js 16 (
 
 ## APIs externas consumidas
 
-Todas **gratuitas e sem chave**, consumidas **somente pelo back-end** (o navegador nunca as chama diretamente) e expostas ao front pelas rotas \`/api/destinations/*\` e pelo enriquecimento automático de \`/api/trips\`.
+Todas **gratuitas e sem chave**, consumidas **somente pelo back-end** (o navegador nunca as chama diretamente) e expostas ao front pelas rotas \`/api/destinations/*\` e \`/api/places\` e pelo enriquecimento automático de \`/api/trips\`.
 
 - [Open-Meteo Geocoding](https://open-meteo.com/en/docs/geocoding-api) — autocomplete de destinos (cidade, estado, país, coordenadas). *CC BY 4.0.*
 - [Open-Meteo Forecast](https://open-meteo.com/en/docs) — temperatura prevista (período todo em até 16 dias). *CC BY 4.0 — "Dados meteorológicos: Open-Meteo".*
@@ -39,6 +40,12 @@ Todas **gratuitas e sem chave**, consumidas **somente pelo back-end** (o navegad
 - [world-countries](https://www.npmjs.com/package/world-countries) — nome do país em português e moeda principal (dataset estático, sem rede). *ODbL 1.0.*
 
 **Como o back se protege das APIs externas:** timeout de 5 s por chamada, \`User-Agent\` identificando o projeto, cache em duas camadas — memória (resposta rápida) e **Data Cache do Next**, persistente e compartilhado entre instâncias (cotação 1 h, previsão 3 h, geocoding e fotos 7 dias, clima histórico e créditos 30 dias; só respostas bem-sucedidas são guardadas), pausa automática quando um serviço responde \`429\` (\`Retry-After\`) e **erro nunca vira exceção** — uma API fora do ar resulta em \`null\` naquele bloco, sem derrubar a rota.
+
+**Via motor de roteiros (Java):** [Photon](https://photon.komoot.io) (komoot) — busca de lugares dentro da cidade, para as paradas das micro viagens (\`GET /api/places\`). *Dados © colaboradores do OpenStreetMap, ODbL.* O mapa das micro viagens usa os *tiles* do [OpenStreetMap](https://www.openstreetmap.org/copyright), carregados pelo navegador como imagens (atribuição "© OpenStreetMap" no mapa).
+
+## Micro viagens e o motor de roteiros
+
+\`/api/micro-trips/*\` grava as micro viagens no banco do Next; o motor de roteiros (\`ROTEIROS_URL\`) é **stateless** e só calcula. O percurso é uma **estimativa** — distância em linha reta (Haversine) × 1,3 de desvio urbano e velocidade média do modo — recalculada ao salvar as paradas e ao trocar o modo. Se o motor estiver fora do ar, as paradas são salvas sem percurso (\`route: null\`); otimizar e buscar lugares respondem \`502\`. No plano gratuito do Render ele "dorme" depois de ~15 min sem uso e leva perto de 1 minuto para acordar: as rotas \`GET\`/\`POST\` das micro viagens o acordam em segundo plano.
 
 ## Enriquecimento automático de viagens
 
@@ -55,7 +62,7 @@ moeda e cotação, temperatura média do período e capa (Wikipedia). Valores en
 - \`EMAIL_IN_USE\` (**409**) — E-mail já cadastrado
 - \`TOO_MANY_REQUESTS\` (**429**) — Muitas tentativas de login falhas (com \`Retry-After\`)
 - \`INTERNAL_ERROR\` (**500**) — Erro inesperado (detalhes só no log do servidor)
-- \`EXTERNAL_API_ERROR\` (**502**) — Serviço externo essencial fora do ar (só em \`destinations/search\`)
+- \`EXTERNAL_API_ERROR\` (**502**) — Serviço externo essencial fora do ar (\`destinations/search\`, \`places\` e \`micro-trips/{id}/optimize\`)
 
 ## Segurança
 

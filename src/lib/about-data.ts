@@ -1,6 +1,6 @@
-/** Conteúdo da página pública /sobre (espelha docs/API.md e SPEC §5–§6). */
+/** Conteúdo da página pública /sobre (espelha docs/API.md e SPEC §5–§6). Usado só pela /sobre. */
 
-export type HttpMethod = "GET" | "POST" | "PATCH" | "DELETE";
+export type HttpMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 
 export interface EndpointInfo {
   method: HttpMethod;
@@ -66,6 +66,49 @@ export const ENDPOINTS: EndpointInfo[] = [
     method: "GET",
     path: "/api/trips/{id}/cover",
     description: "Imagem de capa enviada pelo usuário (binário, com cache).",
+    auth: true,
+  },
+  {
+    method: "GET",
+    path: "/api/micro-trips?status=",
+    description: "Lista as micro viagens (roteiros de um dia), com paradas e percurso.",
+    auth: true,
+  },
+  {
+    method: "POST",
+    path: "/api/micro-trips",
+    description: "Cria uma micro viagem planejada: título, cidade, data e modo.",
+    auth: true,
+  },
+  {
+    method: "GET",
+    path: "/api/micro-trips/{id}",
+    description: "Detalhe com as paradas em ordem e o resumo do percurso.",
+    auth: true,
+  },
+  {
+    method: "PATCH",
+    path: "/api/micro-trips/{id}",
+    description: "Edita os dados, troca o modo (recalcula o percurso) ou marca como realizada.",
+    auth: true,
+  },
+  { method: "DELETE", path: "/api/micro-trips/{id}", description: "Exclui a micro viagem e as paradas.", auth: true },
+  {
+    method: "PUT",
+    path: "/api/micro-trips/{id}/stops",
+    description: "Salva as paradas na ordem enviada; o motor de roteiros (Java) calcula o percurso.",
+    auth: true,
+  },
+  {
+    method: "POST",
+    path: "/api/micro-trips/{id}/optimize",
+    description: "Reordena as paradas para o menor percurso (vizinho mais próximo + 2-opt, no Java).",
+    auth: true,
+  },
+  {
+    method: "GET",
+    path: "/api/places?q=&lat=&lon=",
+    description: "Lugares perto da cidade, para virar parada (Photon/OpenStreetMap, via o motor Java).",
     auth: true,
   },
   {
@@ -156,6 +199,21 @@ export const EXTERNAL_APIS: ExternalApiInfo[] = [
     href: "https://flagcdn.com",
   },
   {
+    name: "Photon (komoot)",
+    purpose:
+      "Busca de lugares para as paradas das micro viagens. Quem consulta é o motor de roteiros (Java), não o Next. Dados © OpenStreetMap (ODbL).",
+    endpoint: "photon.komoot.io/api/",
+    cache: "10 min",
+    href: "https://photon.komoot.io",
+  },
+  {
+    name: "OpenStreetMap (tiles)",
+    purpose: "Mapa das micro viagens (Leaflet). O navegador carrega os tiles direto, com a atribuição “© OpenStreetMap”.",
+    endpoint: "tile.openstreetmap.org/{z}/{x}/{y}.png",
+    cache: "—",
+    href: "https://www.openstreetmap.org/copyright",
+  },
+  {
     name: "world-countries (npm)",
     purpose: "Dataset estático: nome do país em português e moeda principal. Sem rede.",
     endpoint: "pacote local",
@@ -169,11 +227,12 @@ export const STACK = [
   "React 19",
   "TypeScript",
   "Tailwind CSS v4",
-  "Banco em memória (parte 1)",
-  "PostgreSQL + Drizzle (parte 2)",
+  "PostgreSQL (Neon) + Drizzle",
+  "Java 21 + Spring Boot",
+  "Leaflet + OpenStreetMap",
   "Zod",
   "JWT (jose) + bcrypt",
-  "Vercel",
+  "Vercel + Render",
 ] as const;
 
 export const PROTECTIONS = [
@@ -182,4 +241,5 @@ export const PROTECTIONS = [
   "Cache em duas camadas: memória (por instância, junta chamadas simultâneas iguais) e Data Cache do Next, persistente e compartilhado entre instâncias e deploys. A coluna Cache é a validade nele; só respostas 2xx são guardadas.",
   "Respeita 429 (Too Many Requests): o host entra em pausa pelo Retry-After.",
   "Cotação com cadeia de fallback: AwesomeAPI → ExchangeRate-API → Frankfurter.",
+  "Motor de roteiros (Java) com prazo próprio: fora do ar, as paradas são salvas sem percurso e só otimizar e buscar lugares mostram erro.",
 ] as const;
