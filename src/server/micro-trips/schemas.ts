@@ -1,11 +1,8 @@
 import { isRealCalendarDate } from "@/server/http/dates";
+import { blankToNull, nullableText } from "@/server/http/text-fields";
 import { z } from "@/server/http/zod";
 
 /* ───────────── blocos reutilizáveis ───────────── */
-
-/** Texto vazio/só espaços vira `null`. */
-const blankToNull = (value: unknown) =>
-  typeof value === "string" && value.trim() === "" ? null : value;
 
 /** Parâmetro de query ausente ou vazio vira `undefined`. */
 const blankToUndefined = (value: unknown) =>
@@ -17,20 +14,6 @@ function requiredText(label: string, max: number) {
     .trim()
     .min(1, `Informe ${label}.`)
     .max(max, `Deve ter no máximo ${max} caracteres.`);
-}
-
-/** Texto opcional e anulável, com `trim` e limite de tamanho. */
-function nullableText(label: string, max: number) {
-  return z
-    .preprocess(
-      blankToNull,
-      z
-        .string({ error: `${label} deve ser um texto.` })
-        .trim()
-        .max(max, `${label} deve ter no máximo ${max} caracteres.`)
-        .nullable(),
-    )
-    .optional();
 }
 
 function coordinate(label: string, limit: number) {

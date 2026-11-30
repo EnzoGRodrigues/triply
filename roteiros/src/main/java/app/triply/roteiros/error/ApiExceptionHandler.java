@@ -4,6 +4,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import app.triply.roteiros.api.RouteRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.TypeMismatchException;
@@ -35,8 +36,6 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 
     private static final Logger log = LoggerFactory.getLogger(ApiExceptionHandler.class);
 
-    static final String MODE_MESSAGE = "Modo inválido. Use a_pe, bicicleta, transporte_publico ou carro.";
-    static final String STOPS_MESSAGE = "Envie de 1 a 25 paradas.";
 
     @ExceptionHandler(ApiException.class)
     ResponseEntity<Object> handleApi(ApiException ex) {
@@ -98,8 +97,8 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         }
         String field = jsonPath(mapping.getPath());
         String message = switch (field) {
-            case "mode" -> MODE_MESSAGE;
-            case "stops" -> STOPS_MESSAGE;
+            case "mode" -> RouteRequest.MODE_MESSAGE;
+            case "stops" -> RouteRequest.STOPS_MESSAGE;
             default -> "Valor inválido.";
         };
         return validation(Map.of(field, message));
