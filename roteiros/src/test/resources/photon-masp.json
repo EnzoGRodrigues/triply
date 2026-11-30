@@ -1,0 +1,60 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "geometry": { "type": "Point", "coordinates": [-46.6558819, -23.5613991] },
+      "properties": {
+        "osm_type": "N", "osm_id": 4337375691, "osm_key": "tourism", "osm_value": "museum",
+        "name": "Museu de Arte de São Paulo Assis Chateaubriand",
+        "street": "Avenida Paulista", "housenumber": "1578", "district": "Bela Vista",
+        "city": "São Paulo", "state": "São Paulo", "country": "Brasil"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": { "type": "Point", "coordinates": [-46.6558819, -23.5613991] },
+      "properties": {
+        "osm_type": "N", "osm_id": 4337375691, "osm_key": "tourism", "osm_value": "museum",
+        "name": "Museu de Arte de São Paulo Assis Chateaubriand"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": { "type": "Point", "coordinates": [-46.6561, -23.5615] },
+      "properties": {
+        "osm_type": "N", "osm_id": 999, "osm_key": "highway", "osm_value": "bus_stop",
+        "street": "Avenida Paulista"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": { "type": "Point", "coordinates": [-46.6576, -23.5874] },
+      "properties": {
+        "osm_type": "W", "osm_id": "24399405", "osm_key": "leisure", "osm_value": "park",
+        "name": "Parque Ibirapuera", "locality": "Vila Mariana", "city": "São Paulo"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": { "type": "Point", "coordinates": [-46.6339, -23.5558] },
+      "properties": {
+        "osm_type": "R", "osm_id": 123, "osm_key": "place", "osm_value": "neighbourhood",
+        "name": "Liberdade", "city": "São Paulo"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": { "type": "Point", "coordinates": [-46.64, -23.55] },
+      "properties": {
+        "osm_type": "N", "osm_id": 555, "osm_key": "amenity", "osm_value": "cafe",
+        "name": "Café Girondino"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": { "type": "Point", "coordinates": ["x"] },
+      "properties": { "osm_type": "N", "osm_id": 777, "name": "Sem coordenadas" }
+    }
+  ]
+}

@@ -1,0 +1,20 @@
+# Blueprint do Render: motor de roteiros (serviço Java em roteiros/).
+services:
+  - type: web
+    name: triply-roteiros
+    runtime: docker
+    rootDir: roteiros
+    # Relativo ao rootDir.
+    dockerfilePath: ./Dockerfile
+    plan: free
+    region: oregon
+    healthCheckPath: /health
+    # Substitui o antigo "autoDeploy: true" (descontinuado): deploy a cada commit.
+    autoDeployTrigger: commit
+    # Relativo à raiz do repositório: só mudanças no serviço disparam deploy.
+    buildFilter:
+      paths:
+        - roteiros/**
+    envVars:
+      - key: PHOTON_URL
+        value: https://photon.komoot.io
