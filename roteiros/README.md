@@ -90,7 +90,7 @@ curl 'http://localhost:8080/v1/places?q=museu%20de%20arte&lat=-23.55&lon=-46.63&
 - `id` = tipo + id do OSM (ex.: `N12345`); `address` = "rua, número - bairro" com o que existir
   (ou `null`); `category` = tradução pt-BR do tipo do OSM (ou `null`). Sem nome ou repetidos são descartados.
 - Cache em memória de 10 min (até 500 buscas), chave = `q` em minúsculas + lat/lon com 2 casas + `limit`.
-- Timeout de 5 s. Se o Photon falhar, responde `502 EXTERNAL_API_ERROR`.
+- Timeout de 9 s (no plano gratuito do Render, com 0,1 CPU, a primeira conexão TLS já leva ~5 s). Se o Photon falhar, responde `502 EXTERNAL_API_ERROR`.
 
 ## Constantes de cálculo
 

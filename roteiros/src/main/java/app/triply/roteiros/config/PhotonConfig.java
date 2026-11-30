@@ -10,14 +10,18 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.web.client.RestClient;
 
-/** RestClient do Photon: URL configurável (PHOTON_URL), User-Agent identificado e timeouts curtos. */
+/**
+ * RestClient do Photon: URL configurável (PHOTON_URL), User-Agent identificado e timeouts.
+ * 9 s porque no plano gratuito do Render (0,1 CPU) a primeira conexão TLS já leva ~5 s; o
+ * Next espera até 12 s pela busca.
+ */
 @Configuration
 public class PhotonConfig {
 
     /** A política de uso do Photon/OSM pede um User-Agent que identifique a aplicação. */
     public static final String USER_AGENT =
             "Triply-Roteiros/1.0 (trabalho academico DSW3; https://github.com/EnzoGRodrigues/triply)";
-    static final Duration TIMEOUT = Duration.ofSeconds(5);
+    static final Duration TIMEOUT = Duration.ofSeconds(9);
 
     @Bean
     RestClient photonRestClient(@Value("${triply.photon.url}") String photonUrl) {
