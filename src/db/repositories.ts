@@ -1,6 +1,11 @@
 import type {
   CoverUpload,
   LoginAttemptSummary,
+  MicroTripPatch,
+  MicroTripRecord,
+  MicroTripRoute,
+  NewMicroTrip,
+  NewMicroTripStop,
   NewTrip,
   NewUser,
   TripPatch,
@@ -60,6 +65,31 @@ export interface TripsRepository {
   stats(userId: string): Promise<TripStats>;
 }
 
+export interface MicroTripsRepository {
+  /**
+   * Micro viagens do usuário, com as paradas em ordem. Ordem: planejadas primeiro (data mais
+   * próxima antes, sem data no fim), depois realizadas (concluídas mais recentemente primeiro);
+   * desempate pela criação (mais nova primeiro).
+   */
+  list(userId: string, status?: TripStatus): Promise<MicroTripRecord[]>;
+  find(userId: string, id: string): Promise<MicroTripRecord | null>;
+  create(userId: string, microTrip: NewMicroTrip): Promise<MicroTripRecord>;
+  /** Devolve `null` se não existir (ou for de outro usuário). Não mexe nas paradas. */
+  update(userId: string, id: string, patch: MicroTripPatch): Promise<MicroTripRecord | null>;
+  /**
+   * Substitui todas as paradas (na ordem recebida) e o percurso, de forma atômica.
+   * Devolve `null` se a micro viagem não existir (ou for de outro usuário).
+   */
+  replaceStops(
+    userId: string,
+    id: string,
+    stops: NewMicroTripStop[],
+    route: MicroTripRoute | null,
+  ): Promise<MicroTripRecord | null>;
+  /** `false` se não existir (ou for de outro usuário). As paradas saem junto. */
+  remove(userId: string, id: string): Promise<boolean>;
+}
+
 export interface LoginAttemptsRepository {
   /** Falhas desde `since` (exclusive), por e-mail+IP, por IP e por e-mail. */
   summarize(emailHash: string, ipHash: string, since: Date): Promise<LoginAttemptSummary>;
@@ -72,5 +102,6 @@ export interface LoginAttemptsRepository {
 export interface Repositories {
   users: UsersRepository;
   trips: TripsRepository;
+  microTrips: MicroTripsRepository;
   loginAttempts: LoginAttemptsRepository;
 }

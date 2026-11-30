@@ -1,17 +1,18 @@
 import bcrypt from "bcryptjs";
 
-import { DEMO_PASSWORD, demoTrips, demoUsers } from "./seed-data";
-import type { NewTrip, NewUser } from "./types";
+import { DEMO_PASSWORD, demoMicroTrips, demoTrips, demoUsers } from "./seed-data";
+import type { NewMicroTrip, NewTrip, NewUser } from "./types";
 
 /** Mesmo custo do bcrypt usado nas senhas reais (`src/server/auth/password.ts`). */
 const BCRYPT_COST = 10;
 
 let cachedHash: string | undefined;
 
-/** Uma conta de demonstração pronta para gravar: usuário (senha já com hash) + as suas 7 viagens. */
+/** Uma conta de demonstração pronta para gravar: usuário (senha já com hash), 7 viagens e 2 micro viagens. */
 export interface DemoAccountData {
   user: NewUser & { id: string };
   trips: NewTrip[];
+  microTrips: NewMicroTrip[];
 }
 
 /**
@@ -22,5 +23,9 @@ export interface DemoAccountData {
 export function buildDemoData(): DemoAccountData[] {
   cachedHash ??= bcrypt.hashSync(DEMO_PASSWORD, BCRYPT_COST);
   const passwordHash = cachedHash;
-  return demoUsers().map((user) => ({ user: { ...user, passwordHash }, trips: demoTrips(user.id) }));
+  return demoUsers().map((user) => ({
+    user: { ...user, passwordHash },
+    trips: demoTrips(user.id),
+    microTrips: demoMicroTrips(user.id),
+  }));
 }

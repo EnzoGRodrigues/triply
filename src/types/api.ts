@@ -199,6 +199,138 @@ export interface CompleteTripsInput {
   trips: Array<{ id: string } & TripReportInput>;
 }
 
+/* ───────────────────────────── Micro viagens ───────────────────────────── */
+
+/**
+ * Micro viagem: um roteiro dentro de uma cidade (ex.: um dia em São Paulo), com paradas
+ * em ordem. O percurso (distâncias e tempos) é calculado pelo motor de roteiros em Java
+ * e guardado junto da micro viagem sempre que as paradas ou o modo mudam.
+ */
+export type MicroTripMode = "a_pe" | "bicicleta" | "transporte_publico" | "carro";
+
+export interface MicroTripStop {
+  id: string;
+  /** Posição no roteiro, começando em 0. */
+  position: number;
+  name: string;
+  /** Endereço legível, ex.: "Avenida Paulista, 1578 - Bela Vista". */
+  address: string | null;
+  /** Tipo do lugar em pt-BR, ex.: "Museu", "Parque". */
+  category: string | null;
+  latitude: number;
+  longitude: number;
+  /** Tempo previsto na parada, em minutos. */
+  durationMinutes: number;
+  notes: string | null;
+  /** Trecho desde a parada anterior (null na primeira parada ou sem percurso calculado). */
+  legDistanceKm: number | null;
+  legMinutes: number | null;
+}
+
+export interface RouteSummary {
+  /** Distância total estimada do percurso, em km. */
+  distanceKm: number;
+  /** Tempo em deslocamento, em minutos. */
+  travelMinutes: number;
+  /** Soma do tempo nas paradas, em minutos. */
+  visitMinutes: number;
+  /** travelMinutes + visitMinutes */
+  totalMinutes: number;
+}
+
+export interface MicroTrip {
+  id: string;
+  status: TripStatus;
+  title: string;
+  /** Cidade do roteiro, ex.: "São Paulo". */
+  city: string;
+  region: string | null;
+  country: string | null;
+  countryCode: string | null;
+  /** Centro da cidade (usado para buscar lugares e centralizar o mapa). */
+  latitude: number;
+  longitude: number;
+  /** Dia do passeio — "YYYY-MM-DD" */
+  date: string | null;
+  mode: MicroTripMode;
+  notes: string | null;
+  /** 1 a 5 estrelas, preenchido quando realizada. */
+  rating: number | null;
+  completedAt: string | null;
+  /** Paradas em ordem de visita. */
+  stops: MicroTripStop[];
+  /** null quando não há ao menos 2 paradas ou o motor de roteiros estava indisponível. */
+  route: RouteSummary | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** GET /api/micro-trips?status=planejada|realizada → MicroTripListResponse */
+export interface MicroTripListResponse {
+  microTrips: MicroTrip[];
+}
+
+/**
+ * GET /api/micro-trips/{id}, POST /api/micro-trips, PATCH /api/micro-trips/{id},
+ * PUT /api/micro-trips/{id}/stops, POST /api/micro-trips/{id}/optimize → MicroTripResponse
+ */
+export interface MicroTripResponse {
+  microTrip: MicroTrip;
+}
+
+/** Body de POST /api/micro-trips (cria micro viagem planejada, sem paradas). */
+export interface MicroTripInput {
+  title: string;
+  city: string;
+  region?: string | null;
+  country?: string | null;
+  countryCode?: string | null;
+  latitude: number;
+  longitude: number;
+  date?: string | null;
+  mode?: MicroTripMode;
+  notes?: string | null;
+}
+
+/**
+ * Body de PATCH /api/micro-trips/{id} — qualquer subconjunto dos campos.
+ * `status: "realizada"` marca como realizada (preenche `completedAt`); `rating` só vale para realizadas.
+ */
+export type MicroTripUpdateInput = Partial<MicroTripInput> & {
+  status?: TripStatus;
+  rating?: number | null;
+};
+
+export interface MicroTripStopInput {
+  name: string;
+  address?: string | null;
+  category?: string | null;
+  latitude: number;
+  longitude: number;
+  /** Padrão: 60 minutos. De 0 a 720. */
+  durationMinutes?: number;
+  notes?: string | null;
+}
+
+/** Body de PUT /api/micro-trips/{id}/stops — substitui as paradas, na ordem enviada (máx. 25). */
+export interface MicroTripStopsInput {
+  stops: MicroTripStopInput[];
+}
+
+export interface PlaceResult {
+  id: string;
+  name: string;
+  address: string | null;
+  category: string | null;
+  latitude: number;
+  longitude: number;
+}
+
+/** GET /api/places?q=texto&lat=&lon= → PlaceSearchResponse (lugares perto do ponto informado) */
+export interface PlaceSearchResponse {
+  results: PlaceResult[];
+}
+
 /* ───────────────────────── Destinos (APIs externas) ───────────────────────── */
 
 export interface DestinationResult {

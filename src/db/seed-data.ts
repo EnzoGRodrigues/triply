@@ -16,7 +16,7 @@
 
 import { createHash } from "node:crypto";
 
-import type { NewTrip, NewUser } from "./types";
+import type { MicroTripRoute, NewMicroTrip, NewMicroTripStop, NewTrip, NewUser } from "./types";
 
 export const DEMO_PASSWORD = "triply123";
 
@@ -273,3 +273,211 @@ function tripTemplates(): Array<NewTrip & { id: string }> {
     },
   ];
 }
+
+/* ───────────────────────────── Micro viagens ───────────────────────────── */
+
+type DemoStop = Omit<NewMicroTripStop, "legDistanceKm" | "legMinutes"> & { id: string };
+
+/**
+ * Trechos e percurso de demonstração, calculados pelo motor de roteiros (Java) com as mesmas
+ * paradas e o mesmo modo — gravados prontos para o seed não depender do serviço estar no ar.
+ * `legs[i]` é o trecho da parada i para a i+1.
+ */
+interface DemoRoute {
+  legs: Array<{ distanceKm: number; minutes: number }>;
+  route: MicroTripRoute;
+}
+
+function withRoute(stops: DemoStop[], { legs, route }: DemoRoute): Pick<NewMicroTrip, "stops" | "route"> {
+  return {
+    route,
+    stops: stops.map((stop, index) => ({
+      ...stop,
+      legDistanceKm: index === 0 ? null : legs[index - 1].distanceKm,
+      legMinutes: index === 0 ? null : legs[index - 1].minutes,
+    })),
+  };
+}
+
+/**
+ * As 2 micro viagens de demonstração de UMA conta (roteiros em São Paulo): uma planejada, com as
+ * paradas fora da melhor ordem (para mostrar o "Otimizar roteiro"), e uma realizada. Ids como em
+ * `demoTrips`: os do Enzo são fixos; os das outras contas são derivados do par (usuário, registro).
+ */
+export function demoMicroTrips(userId: string): NewMicroTrip[] {
+  const id = (fixed: string) =>
+    userId === DEMO_USER_ID ? fixed : deterministicUuid(`triply-demo-micro:${userId}:${fixed}`);
+
+  return microTripTemplates().map((microTrip) => ({
+    ...microTrip,
+    id: id(microTrip.id),
+    stops: microTrip.stops?.map((stop) => ({ ...stop, id: stop.id && id(stop.id) })),
+  }));
+}
+
+function microTripTemplates(): Array<NewMicroTrip & { id: string }> {
+  const at = () => new Date(SEED_AT);
+  const base = { createdAt: at(), updatedAt: at() };
+  const saoPaulo = {
+    city: "São Paulo",
+    region: "São Paulo",
+    country: "Brasil",
+    countryCode: "BR",
+    latitude: -23.5475,
+    longitude: -46.63611,
+  };
+
+  return [
+    {
+      ...base,
+      ...saoPaulo,
+      id: "8a7f3c52-41d6-4c8e-9b2a-6e0d1f5a7c31",
+      status: "planejada",
+      title: "Um dia na Paulista",
+      date: "2027-03-13",
+      mode: "a_pe",
+      notes: "Começar cedo no MASP e terminar com um café perto da Casa das Rosas.",
+      ...withRoute(PAULISTA_STOPS, PAULISTA_ROUTE),
+    },
+    {
+      ...base,
+      ...saoPaulo,
+      id: "d3b9e1a4-7c25-4f6b-8e10-2a4c6d8f0b57",
+      status: "realizada",
+      title: "Centro histórico de São Paulo",
+      date: "2026-08-22",
+      mode: "transporte_publico",
+      notes: "Sábado de sol. Almoço no Mercadão: sanduíche de mortadela e pastel de bacalhau.",
+      completedAt: new Date("2026-08-23T13:00:00Z"),
+      rating: 5,
+      ...withRoute(CENTRO_STOPS, CENTRO_ROUTE),
+    },
+  ];
+}
+
+const PAULISTA_STOPS: DemoStop[] = [
+  {
+    id: "f1c2a3b4-0001-4d5e-8f60-7a8b9c0d1e01",
+    name: "MASP",
+    address: "Avenida Paulista, 1578 - Bela Vista",
+    category: "Museu",
+    latitude: -23.5614,
+    longitude: -46.6559,
+    durationMinutes: 120,
+    notes: null,
+  },
+  {
+    id: "f1c2a3b4-0002-4d5e-8f60-7a8b9c0d1e02",
+    name: "Parque Trianon",
+    address: "Rua Peixoto Gomide, 949 - Jardim Paulista",
+    category: "Parque",
+    latitude: -23.5623,
+    longitude: -46.6573,
+    durationMinutes: 30,
+    notes: null,
+  },
+  {
+    id: "f1c2a3b4-0003-4d5e-8f60-7a8b9c0d1e03",
+    name: "Instituto Moreira Salles",
+    address: "Avenida Paulista, 2424 - Bela Vista",
+    category: "Museu",
+    latitude: -23.5559,
+    longitude: -46.6624,
+    durationMinutes: 90,
+    notes: null,
+  },
+  {
+    id: "f1c2a3b4-0004-4d5e-8f60-7a8b9c0d1e04",
+    name: "Japan House",
+    address: "Avenida Paulista, 52 - Bela Vista",
+    category: "Galeria",
+    latitude: -23.5707,
+    longitude: -46.6455,
+    durationMinutes: 60,
+    notes: null,
+  },
+  {
+    id: "f1c2a3b4-0005-4d5e-8f60-7a8b9c0d1e05",
+    name: "Casa das Rosas",
+    address: "Avenida Paulista, 37 - Bela Vista",
+    category: "Museu",
+    latitude: -23.5713,
+    longitude: -46.6448,
+    durationMinutes: 45,
+    notes: "Café no jardim.",
+  },
+];
+
+const CENTRO_STOPS: DemoStop[] = [
+  {
+    id: "e2d3c4b5-0001-4a6f-9b70-8c9d0e1f2a01",
+    name: "Pateo do Collegio",
+    address: "Praça Pateo do Collegio, 2 - Centro Histórico de São Paulo",
+    category: "Museu",
+    latitude: -23.5479,
+    longitude: -46.6327,
+    durationMinutes: 45,
+    notes: "Onde a cidade foi fundada, em 1554.",
+  },
+  {
+    id: "e2d3c4b5-0002-4a6f-9b70-8c9d0e1f2a02",
+    name: "Catedral da Sé",
+    address: "Praça da Sé - Sé",
+    category: "Igreja",
+    latitude: -23.5508,
+    longitude: -46.634,
+    durationMinutes: 40,
+    notes: null,
+  },
+  {
+    id: "e2d3c4b5-0003-4a6f-9b70-8c9d0e1f2a03",
+    name: "Theatro Municipal",
+    address: "Praça Ramos de Azevedo - República",
+    category: "Teatro",
+    latitude: -23.5452,
+    longitude: -46.6388,
+    durationMinutes: 50,
+    notes: null,
+  },
+  {
+    id: "e2d3c4b5-0004-4a6f-9b70-8c9d0e1f2a04",
+    name: "Mosteiro de São Bento",
+    address: "Largo de São Bento - Centro Histórico de São Paulo",
+    category: "Igreja",
+    latitude: -23.5444,
+    longitude: -46.6345,
+    durationMinutes: 40,
+    notes: null,
+  },
+  {
+    id: "e2d3c4b5-0005-4a6f-9b70-8c9d0e1f2a05",
+    name: "Mercado Municipal",
+    address: "Rua da Cantareira, 306 - Centro Histórico de São Paulo",
+    category: "Mercado",
+    latitude: -23.5417,
+    longitude: -46.6297,
+    durationMinutes: 90,
+    notes: null,
+  },
+];
+
+// Valores gerados pelo motor de roteiros (POST /v1/route/summary) — ver `DemoRoute`.
+const PAULISTA_ROUTE: DemoRoute = {
+  legs: [
+    { distanceKm: 0.23, minutes: 3 },
+    { distanceKm: 1.15, minutes: 15 },
+    { distanceKm: 3.1, minutes: 41 },
+    { distanceKm: 0.13, minutes: 2 },
+  ],
+  route: { distanceKm: 4.61, travelMinutes: 61, visitMinutes: 345, totalMinutes: 406 },
+};
+
+const CENTRO_ROUTE: DemoRoute = {
+  legs: [
+    { distanceKm: 0.45, minutes: 8 },
+    { distanceKm: 1.03, minutes: 9 },
+    { distanceKm: 0.58, minutes: 8 },
+    { distanceKm: 0.75, minutes: 8 },
+  ],
+  route: { distanceKm: 2.81, travelMinutes: 33, visitMinutes: 265, totalMinutes: 298 },
+};

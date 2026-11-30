@@ -11,7 +11,13 @@ import type { Repositories } from "./repositories";
  * em modo memória nem o `pg` nem o Drizzle chegam a ser carregados.
  */
 
-export type { Repositories, UsersRepository, TripsRepository, LoginAttemptsRepository } from "./repositories";
+export type {
+  Repositories,
+  UsersRepository,
+  TripsRepository,
+  MicroTripsRepository,
+  LoginAttemptsRepository,
+} from "./repositories";
 
 export type DbDriver = "memory" | "postgres";
 
@@ -67,5 +73,6 @@ function lazy<K extends keyof Repositories>(name: K): Repositories[K] {
 export const repos: Repositories = {
   users: lazy("users"),
   trips: lazy("trips"),
+  microTrips: lazy("microTrips"),
   loginAttempts: lazy("loginAttempts"),
 };

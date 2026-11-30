@@ -4,7 +4,7 @@ import { safeNextPath } from "@/server/auth/next-path";
 import { SESSION_COOKIE, verifySessionToken } from "@/server/auth/token";
 
 /** Áreas que exigem sessão (qualquer subcaminho). */
-const PROTECTED_PREFIXES = ["/perfil", "/viagens", "/planos", "/registrar"];
+const PROTECTED_PREFIXES = ["/perfil", "/viagens", "/planos", "/registrar", "/micro-viagens"];
 /** Páginas públicas só para quem NÃO está logado. */
 const GUEST_ONLY_PATHS = ["/login", "/cadastro"];
 
@@ -69,6 +69,7 @@ export const config = {
     "/perfil/:path*",
     "/viagens/:path*",
     "/planos/:path*",
+    "/micro-viagens/:path*",
     "/registrar/:path*",
   ],
 };
