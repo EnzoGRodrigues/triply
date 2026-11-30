@@ -172,7 +172,7 @@ O mapa das micro viagens usa **Leaflet**, que monta o mapa com pequenas imagens 
 
 ### B.10 O motor de roteiros (Java) não é uma API externa
 
-O serviço `triply-roteiros` é **nosso**, mas fica fora do Next (no Render), então o back o trata com os mesmos cuidados de uma API externa: prazo em cada chamada (25 s para percurso, 12 s para lugares), resposta validada com zod e **erro vira `null`**, nunca exceção. Ele expõe `POST /v1/route/summary`, `POST /v1/route/optimize`, `GET /v1/places` e `GET /health`. O detalhe (algoritmo, Haversine, o "sono" do Render) está em [05-micro-viagens-e-java.md](05-micro-viagens-e-java.md).
+O serviço `triply-roteiros` é **nosso**, mas fica fora do Next (no Render), então o back o trata com os mesmos cuidados de uma API externa: prazo em cada chamada (25 s para percurso, 20 s para lugares), resposta validada com zod e **erro vira `null`**, nunca exceção. Ele expõe `POST /v1/route/summary`, `POST /v1/route/optimize`, `GET /v1/places` e `GET /health`. O detalhe (algoritmo, Haversine, o "sono" do Render) está em [05-micro-viagens-e-java.md](05-micro-viagens-e-java.md).
 
 ---
 

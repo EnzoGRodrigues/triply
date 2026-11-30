@@ -219,7 +219,7 @@ Detalhes, exemplos reais de request/response e limites em `docs/research/apis-ex
 - Seed: usar as URLs (todas validadas com HTTP 200) e créditos de `docs/research/seed-imagens.md`.
 - Upload de capa: limite de body da Vercel Hobby é 4,5 MB → front redimensiona para máx. 1280 px JPEG; back aceita data URL de até ~2 MB.
 - Parte 2 — produção com Postgres (Neon via Vercel Marketplace, `DB_DRIVER=postgres`): `DATABASE_URL` (pooled) no app; migrações com a URL direta (`DATABASE_URL_UNPOOLED`) rodadas manualmente. Pool `pg` com `max` baixo (≤ 5). Ver `docs/research/deploy-vercel.md`.
-- Parte 2 — **Photon** (komoot, `photon.komoot.io/api/`, dados OpenStreetMap, ODbL): busca de lugares das micro viagens, consultada **pelo serviço Java** (timeout 5 s, cache 10 min, `User-Agent` próprio, busca restrita a ±0,35° do centro da cidade) e exposta ao front por `GET /api/places`.
+- Parte 2 — **Photon** (komoot, `photon.komoot.io/api/`, dados OpenStreetMap, ODbL): busca de lugares das micro viagens, consultada **pelo serviço Java** (timeout 15 s, cache 10 min, `User-Agent` próprio, busca restrita a ±0,35° do centro da cidade) e exposta ao front por `GET /api/places`.
 - Parte 2 — **tiles do OpenStreetMap** (`tile.openstreetmap.org`) no mapa das micro viagens: carregados pelo navegador (como as imagens), com a atribuição "© OpenStreetMap".
 
 ---

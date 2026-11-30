@@ -2,16 +2,16 @@
 
 Três entregas: **banco de dados**, **micro viagens** (passeios dentro de uma cidade, como um roteiro por São Paulo) e **um módulo em Java**. As duas últimas andam juntas: o módulo Java é o motor que calcula os roteiros das micro viagens. Assim o Java tem uma função real no produto, e não fica como uma peça isolada só para cumprir o requisito.
 
-Este arquivo começou como plano. Agora ele registra **o que foi feito**, **o que mudou em relação ao plano** e **o que ainda falta** (quase tudo o que falta depende de deploy).
+Este arquivo começou como plano. Agora ele registra **o que foi feito**, **o que mudou em relação ao plano** e **o que ainda falta**.
 
 ## Situação em 30/11/2026
 
 | Entrega | Código | Produção |
 |---|---|---|
-| Banco (PostgreSQL) | Pronto desde a parte 1; nova migração `drizzle/0002_micro_trips.sql` | Falta ligar o Neon na Vercel, migrar e semear |
-| Micro viagens (API) | Pronta: 7 rotas + `/api/places`, documentadas no OpenAPI (23 operações no total) | Vai junto com o próximo deploy da Vercel |
-| Micro viagens (telas) | Em andamento | — |
-| Serviço Java (`roteiros/`) | Em andamento (estrutura, cálculo, otimizador, busca de lugares, testes e `Dockerfile` já no repositório) | Falta criar o serviço no Render |
+| Banco (PostgreSQL) | Pronto; nova migração `drizzle/0002_micro_trips.sql` | Neon (`triply-db`, plano Free) ligado ao projeto da Vercel, com as 3 migrações e o seed aplicados. `DB_DRIVER=postgres` em produção e prévia |
+| Micro viagens (API) | Pronta: 7 rotas + `/api/places`, documentadas no OpenAPI (23 operações no total) | No ar na prévia da branch; vai para produção com o merge da PR |
+| Micro viagens (telas) | Prontas: lista, criação e detalhe com mapa, busca de lugares, paradas, otimizar, resumo e "marcar como realizada" | Jornada conferida na prévia (desktop) pelo `cliente-simulado` |
+| Serviço Java (`roteiros/`) | Pronto, 41 testes | No ar em `https://triply-roteiros.onrender.com` (plano Free) |
 | Documentação | README, `/sobre`, `docs/API.md`, `docs/SPEC.md`, guia (com o capítulo [05](guia/05-micro-viagens-e-java.md)) | — |
 
 ---
@@ -49,7 +49,7 @@ flowchart LR
 
 ### Decisões (as perguntas que estavam em aberto)
 
-1. **O que o professor pede do módulo Java?** Seguimos com um serviço Spring Boot hospedado fora da Vercel (Render), chamado pelo back. *Ainda vale confirmar com o professor.*
+1. **O que o professor pede do módulo Java?** Nada específico. Seguimos com um serviço Spring Boot hospedado fora da Vercel (Render), chamado pelo back.
 2. **Micro viagem ligada a uma viagem existente?** **Não: micro viagem é independente** (sem `trip_id`). Dá para ligar depois sem quebrar nada (coluna anulável).
 3. **Mapa na entrega?** **Sim, o mapa entrou** (Leaflet + tiles do OpenStreetMap, paradas numeradas e a linha do percurso).
 
@@ -58,19 +58,18 @@ flowchart LR
 ## Fases
 
 ### Fase 0 — Preparação
-- [ ] Fazer o merge da PR pendente (`fix/contador-perfil`) — a `feat/parte-2` nasceu dela.
+- [x] A correção do contador (`fix/contador-perfil`) entrou junto, na mesma PR: a `feat/parte-2` nasceu dela.
 - [x] JDK 21 instalado (`brew install openjdk@21`; o Maven vem no *wrapper*).
-- [ ] Criar a conta no Render e decidir quem administra o Neon e o Render.
+- [x] Conta no Render criada (login pelo GitHub do Enzo). Neon e Render ficam na conta do Enzo.
 
-### Fase 1 — Banco (Neon) · *depende de deploy*
+### Fase 1 — Banco (Neon)
 - [x] Código do Postgres (Drizzle) e migrações prontos; nova migração `0002_micro_trips.sql` (tabelas `micro_trips` e `micro_trip_stops`, enum `micro_trip_mode`).
 - [x] Seed com 2 micro viagens por conta de demonstração ("Um dia na Paulista" e "Centro histórico de São Paulo"), nos dois modos.
 - [x] README, `/sobre` e guia atualizados: Postgres em produção; os avisos de "dados somem" valem só para o modo memória.
-- [ ] Instalar a integração Neon pelo Marketplace da Vercel e conectar ao projeto (região perto das funções).
-- [ ] Criar `DB_DRIVER=postgres` em todos os ambientes.
-- [ ] Rodar `npm run db:migrate` com a `DATABASE_URL_UNPOOLED` (só na sessão do terminal, nunca em arquivo) e depois `npm run db:seed`.
-- [ ] Redeploy. Conferir no log `[db] PostgreSQL (...)`.
-- [ ] Testar o caso da parte 1: criar uma viagem, recarregar várias vezes e abrir o detalhe. Ela tem que aparecer sempre, e os contadores do perfil têm que bater.
+- [x] Integração Neon instalada pelo Marketplace da Vercel (banco `triply-db`, Washington D.C. `iad1`, a mesma região das funções), conectada a produção e prévia com o prefixo `DATABASE` (`DATABASE_URL` e `DATABASE_URL_UNPOOLED`).
+- [x] `DB_DRIVER=postgres` em produção e prévia; `JWT_SECRET` passou a valer também na prévia.
+- [x] Migrações e seed aplicados pelo editor de SQL do painel, num único bloco transacional, registrando as migrações em `drizzle.__drizzle_migrations` como o `drizzle-kit migrate` faz (assim um `npm run db:migrate` futuro só aplica as novas). Conferido: 6 contas, 42 viagens, 12 micro viagens, 60 paradas, 3 migrações.
+- [ ] Depois do merge: testar em produção o caso da parte 1 (criar uma viagem, recarregar várias vezes e abrir o detalhe) e os contadores do perfil.
 - [ ] Decidir se o cálculo do contador do perfil volta para o servidor (`/api/profile`), já que com banco real as duas requisições enxergam os mesmos dados.
 
 **Pronto quando:** dados criados em produção persistem entre recargas e deploys.
@@ -96,31 +95,35 @@ flowchart LR
 - [x] Projeto Spring Boot 3.5 (Web, Validation), Java 21, Maven Wrapper.
 - [x] `POST /v1/route/summary`: Haversine × 1,3 de desvio urbano; tempo por modo (a pé 4,5 km/h, bicicleta 14, transporte público 18 + 6 min por trecho, carro 22 + 3 min).
 - [x] `POST /v1/route/optimize`: vizinho mais próximo + 2-opt, primeira parada fixa; também otimiza a partir da ordem atual e fica com a melhor.
-- [x] `GET /v1/places`: cliente do Photon com timeout de 5 s, `User-Agent` próprio, busca restrita a ±0,35° do centro e cache de 10 min; falha → `502`.
+- [x] `GET /v1/places`: cliente do Photon com timeout de 15 s, `User-Agent` próprio, busca restrita a ±0,35° do centro e cache de 10 min; falha → `502`.
 - [x] Erros no formato `ApiError` do Next, mensagens em pt-BR.
 - [x] Testes escritos (JUnit para distâncias, cálculo e otimizador; MockMvc para os endpoints; servidor falso para o Photon).
 - [x] `Dockerfile` (build com o *wrapper*, imagem final só com o JRE) e `GET /health`.
 - [x] Blueprint do Render em `render.yaml` (raiz do repositório).
-- [ ] Conferir `./mvnw test` verde e o serviço rodando localmente com o Next (`ROTEIROS_URL` padrão).
+- [x] `./mvnw test` verde (41 testes) e o serviço testado localmente com o back do Next.
 
 ### Fase 4 — Ponte no Next
-- [x] [`src/server/micro-trips/engine.ts`](../src/server/micro-trips/engine.ts): chama `ROTEIROS_URL` com prazos (25 s percurso, 12 s lugares, 60 s `/health`) e valida a resposta com zod; qualquer falha vira `null`.
+- [x] [`src/server/micro-trips/engine.ts`](../src/server/micro-trips/engine.ts): chama `ROTEIROS_URL` com prazos (25 s percurso, 20 s lugares, 60 s `/health`) e valida a resposta com zod; qualquer falha vira `null`.
 - [x] Route handlers em `src/app/api/micro-trips/**` e `src/app/api/places`, com `requireUser()` e a checagem de `Origin` das rotas de escrita (`apiRoute`).
 - [x] Repositórios de micro viagens (memória e Postgres) atrás de `MicroTripsRepository`.
 - [x] `ROTEIROS_URL` em `.env.example`.
-- [ ] Criar `ROTEIROS_URL` na Vercel (depois da Fase 6, com a URL do Render).
+- [x] `ROTEIROS_URL=https://triply-roteiros.onrender.com` na Vercel (produção e prévia).
+- [x] Gravação de paradas e percurso com controle otimista: um percurso calculado para um modo não sobrescreve uma troca de modo ou um roteiro salvo no meio do cálculo.
 
-### Fase 5 — Front · *em andamento*
+### Fase 5 — Front
 - [x] Item "Micro viagens" na navegação.
 - [x] Rotas criadas: `/micro-viagens`, `/micro-viagens/nova`, `/micro-viagens/[id]`.
-- [ ] Concluir as telas: lista, criação, detalhe (mapa, busca de lugares, paradas, otimizar, resumo, marcar como realizada).
-- [ ] Testar carregando, vazio e erro (inclusive o motor fora do ar: paradas sem percurso e o `502` de otimizar/buscar) e o layout no celular (375 px).
+- [x] Telas: lista, criação, detalhe (mapa, busca de lugares com "Tentar de novo", paradas, otimizar, resumo, marcar como realizada).
+- [x] Jornada conferida na prévia (desktop) pelo `cliente-simulado`: criar, buscar lugares, salvar, otimizar (16,7 km → 9,6 km), trocar o modo, marcar como realizada, descartar alterações e excluir.
+- [ ] Conferir o layout no celular (375 px): o `cliente-simulado` não conseguiu redimensionar o navegador.
 
-### Fase 6 — Deploy e verificação · *depende de deploy*
-- [ ] Criar o serviço no Render pelo Blueprint (`render.yaml`) ou à mão: **New Web Service → Public Git Repository → Root Directory `roteiros`, Runtime Docker, plano Free**, health check `/health`. Conferir `curl <URL do serviço no Render>/health`.
-- [ ] Colocar a URL do Render em `ROTEIROS_URL` na Vercel e fazer o redeploy. Trocar o exemplo `https://triply-roteiros.onrender.com` pela URL real no README, em `docs/API.md` e no guia.
+### Fase 6 — Deploy e verificação
+- [x] Serviço `triply-roteiros` criado no Render à mão: **New Web Service → Public Git Repository → Root Directory `roteiros`, Docker, Virginia (US East), plano Free**, health check `/health`. `curl https://triply-roteiros.onrender.com/health` → `{"status":"ok"}`.
+- [ ] Depois do merge: trocar a branch do serviço no Render de `feat/parte-2` para `main`. Repositório público não tem auto-deploy no Render: a cada mudança em `roteiros/`, use **Manual Deploy → Deploy latest commit**.
+- [x] Projeto da Vercel ligado ao GitHub: push na `main` publica em produção; as outras branches ganham prévia.
+- [x] URL real do Render no README, em `docs/API.md` e no guia.
 - [x] Atualizar README (tabela de requisitos: banco, Java, micro viagens), `/sobre` (diagrama com o serviço Java) e o guia de estudo.
-- [ ] Conferir a jornada das micro viagens em produção (criar, buscar lugar, salvar paradas, otimizar, marcar como realizada) com o `cliente-simulado` ou à mão.
+- [ ] Depois do merge: conferir a jornada das micro viagens em produção (criar, buscar lugar, salvar paradas, otimizar, marcar como realizada).
 - [ ] Ensaiar a apresentação: abrir `/micro-viagens` (ou o `/health` do Render) alguns minutos antes, porque o plano gratuito "dorme" e a primeira chamada pode levar perto de 1 minuto.
 
 ---

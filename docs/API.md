@@ -499,7 +499,7 @@ curl -b cookies.txt 'http://localhost:3000/api/places?q=MASP&lat=-23.5475&lon=-4
 ] }
 ```
 
-`id` = tipo + id do OpenStreetMap (`N` nó, `W` via, `R` relação). Erros: `400` (`fields.q = "Digite ao menos 2 caracteres."`, `fields.lat = "Informe a latitude (lat)."`…) · `502 EXTERNAL_API_ERROR` se o motor ou o Photon estiverem fora do ar (prazo de 12 s; lista vazia seria enganosa).
+`id` = tipo + id do OpenStreetMap (`N` nó, `W` via, `R` relação). Erros: `400` (`fields.q = "Digite ao menos 2 caracteres."`, `fields.lat = "Informe a latitude (lat)."`…) · `502 EXTERNAL_API_ERROR` se o motor ou o Photon estiverem fora do ar (prazo de 20 s; lista vazia seria enganosa).
 
 **Acordar o motor:** `GET /api/micro-trips`, `POST /api/micro-trips` e `GET /api/micro-trips/{id}` disparam, **depois de responder** (`after()` do Next), um `GET /health` no motor (prazo de 60 s). Quem abre as micro viagens logo vai buscar lugares ou salvar paradas, então o Render tem esse tempo para acordar.
 
@@ -600,7 +600,7 @@ Todas **gratuitas e consumidas só pelo back-end** (o navegador nunca chama dire
 
 | Serviço | Para quê | Quem chama | Chave | Cache |
 |---|---|---|---|---|
-| **Photon** (komoot) | Busca de lugares (paradas) perto do centro da cidade | o **serviço Java** (`GET photon.komoot.io/api/?q=&lat=&lon=&limit=&bbox=`, timeout 5 s, `User-Agent` próprio) | não | 10 min (memória do Java, até 500 buscas) |
+| **Photon** (komoot) | Busca de lugares (paradas) perto do centro da cidade | o **serviço Java** (`GET photon.komoot.io/api/?q=&lat=&lon=&limit=&bbox=`, timeout 15 s, `User-Agent` próprio) | não | 10 min (memória do Java, até 500 buscas) |
 | **OpenStreetMap — tiles** | Imagens do mapa (Leaflet) | o **navegador** (`tile.openstreetmap.org/{z}/{x}/{y}.png`) | não | cache HTTP do navegador |
 
 Dados do Photon e do mapa: **© colaboradores do OpenStreetMap, ODbL** — o mapa exibe a atribuição "© OpenStreetMap" com link.
@@ -634,7 +634,7 @@ curl -s -X POST http://localhost:8080/v1/route/summary -H 'Content-Type: applica
 
 **Erros** no mesmo formato `ApiError` do Next: `400 VALIDATION_ERROR` (`message = "Confira os dados enviados."`, com `fields`, ex.: `mode`, `stops`, `stops[0].latitude`), `404`/`405` para rota/método inexistente, `502 EXTERNAL_API_ERROR` quando o Photon falha (`"Não foi possível buscar lugares agora. Tente de novo em instantes."`) e `500 INTERNAL_ERROR`. O Next não repassa essas mensagens: para o front, qualquer falha do motor vira o `502` de [`optimize`](#post-apimicro-tripsidoptimize) e [`places`](#get-apiplacesqlatlon), ou `route: null` ao salvar paradas.
 
-**Render gratuito:** o serviço "dorme" depois de ~15 min sem requisições e leva perto de 1 minuto para acordar; por isso os prazos do cliente são de 25 s (percurso), 12 s (lugares) e 60 s (`/health`), e as rotas de leitura das micro viagens o acordam em segundo plano.
+**Render gratuito:** o serviço "dorme" depois de ~15 min sem requisições e leva perto de 1 minuto para acordar; por isso os prazos do cliente são de 25 s (percurso), 20 s (lugares) e 60 s (`/health`), e as rotas de leitura das micro viagens o acordam em segundo plano.
 
 ---
 

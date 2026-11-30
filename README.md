@@ -114,7 +114,7 @@ flowchart LR
   SVC -- "repositórios" --> DB
   SVC -- "timeout 5 s · cache · fallback · erro vira null" --> EXT
   SVC -- "ROTEIROS_URL · JSON servidor a servidor" --> JV
-  JV -- "timeout 9 s · cache 10 min" --> PH
+  JV -- "timeout 15 s · cache 10 min" --> PH
 ```
 
 **Fluxo "planejar uma viagem"** — onde as APIs próprias e as externas se encontram:
@@ -195,7 +195,7 @@ sequenceDiagram
 - **Distância:** Haversine (linha reta na esfera) × **1,3** de desvio urbano — é uma estimativa, sem roteamento por ruas. **Tempo:** a pé 4,5 km/h · bicicleta 14 km/h · transporte público 18 km/h + 6 min de espera por trecho · carro 22 km/h + 3 min por trecho, mais o tempo previsto em cada parada.
 - **Otimização:** a primeira parada fica fixa (é a partida); **vizinho mais próximo** + melhoria **2-opt** sobre a distância. O resultado nunca é pior que a ordem atual.
 - **Se o Java estiver fora do ar:** as micro viagens continuam funcionando — as paradas são salvas sem percurso (`route: null`); só "Otimizar" e a busca de lugares mostram erro (`502`, com a mensagem de que o motor pode levar até 1 minuto para acordar).
-- **Render gratuito "dorme"** depois de ~15 min sem uso e leva perto de 1 minuto para acordar. Para disfarçar, as rotas `GET`/`POST` das micro viagens disparam um `GET /health` no motor **depois de responder** (`after()` do Next), e os prazos do cliente (`src/server/micro-trips/engine.ts`) são longos: 25 s para percurso, 12 s para a busca.
+- **Render gratuito "dorme"** depois de ~15 min sem uso e leva perto de 1 minuto para acordar. Para disfarçar, as rotas `GET`/`POST` das micro viagens disparam um `GET /health` no motor **depois de responder** (`after()` do Next), e os prazos do cliente (`src/server/micro-trips/engine.ts`) são longos: 25 s para percurso, 20 s para a busca.
 
 Explicação para estudo (algoritmo com exemplo, perguntas prováveis): [`docs/guia/05-micro-viagens-e-java.md`](docs/guia/05-micro-viagens-e-java.md).
 

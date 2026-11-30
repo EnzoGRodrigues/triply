@@ -174,7 +174,7 @@ E a segurança? O Java aceita qualquer chamada, mas o que ele faz é inofensivo:
 No **plano gratuito do Render**, um serviço sem requisições por ~15 minutos é desligado ("dorme"). A próxima requisição o acorda, mas leva **perto de 1 minuto** (subir o container e a JVM). Como o Triply lida com isso:
 
 1. **Acordar antes de precisar.** As rotas `GET /api/micro-trips`, `POST /api/micro-trips` e `GET /api/micro-trips/{id}` chamam `after(wakeEngine)`. O [`after()`](https://nextjs.org/docs/app/api-reference/functions/after) do Next agenda uma função para rodar **depois que a resposta já foi enviada** — a pessoa não espera por ela. O `wakeEngine` faz um `GET /health` no Java (prazo de 60 s). Quem abre a lista ou o detalhe de uma micro viagem logo vai buscar lugares ou salvar paradas; enquanto isso, o Render acorda. Na Vercel, o `after()` usa o `waitUntil`, que mantém a função viva até a tarefa terminar (dentro do limite de duração da função).
-2. **Prazos generosos no cliente:** 25 s para percurso e otimização, 12 s para a busca de lugares.
+2. **Prazos generosos no cliente:** 25 s para percurso e otimização, 20 s para a busca de lugares.
 3. **Degradar em vez de quebrar:** salvar paradas com o motor dormindo grava as paradas com `route: null`. Otimizar e buscar respondem `502` com a mensagem "O motor de roteiros não respondeu. Se ele estava parado, pode levar até 1 minuto para acordar: tente de novo em instantes."
 4. **Na apresentação:** abra `/micro-viagens` uns minutos antes (ou o `/health` do serviço) para acordá-lo.
 
@@ -188,7 +188,7 @@ roteiros/
    ├─ api/      # controllers: RouteController (/v1/route/*), PlacesController (/v1/places), HealthController
    ├─ route/    # Distances (Haversine × 1,3), TravelMode (velocidades), RouteCalculator, RouteOptimizer
    ├─ places/   # PhotonClient, PhotonParser (GeoJSON → lugar), PlaceCategories (pt-BR), PlacesCache (10 min)
-   ├─ config/   # RestClient do Photon: URL, User-Agent, timeout de 9 s
+   ├─ config/   # RestClient do Photon: URL, User-Agent, timeout de 15 s
    └─ error/    # erros no mesmo formato ApiError do Next, em pt-BR
 ```
 
