@@ -42,6 +42,8 @@ export function PlaceSearch({ latitude, longitude, onAdd, disabled, hint, id }: 
   const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(-1);
   const [fetched, setFetched] = useState<Fetched | null>(null);
+  /** Sobe a cada "Tentar de novo": refaz a mesma busca depois de uma falha. */
+  const [attempt, setAttempt] = useState(0);
 
   const query = text.trim();
   const debouncedQuery = useDebouncedValue(query, 300);
@@ -58,7 +60,7 @@ export function PlaceSearch({ latitude, longitude, onAdd, disabled, hint, id }: 
       },
     );
     return () => controller.abort();
-  }, [searchEnabled, debouncedQuery, latitude, longitude]);
+  }, [searchEnabled, debouncedQuery, latitude, longitude, attempt]);
 
   const settled = fetched && fetched.q === query ? fetched : null;
   const results = settled?.results ?? [];
@@ -66,6 +68,12 @@ export function PlaceSearch({ latitude, longitude, onAdd, disabled, hint, id }: 
   const showList = open && !disabled && query.length >= MIN_CHARS;
   const active = activeIndex >= 0 && activeIndex < results.length ? activeIndex : -1;
   const optionId = (index: number) => `${uid}-opt-${index}`;
+
+  /** Falhas costumam ser passageiras (motor de roteiros acordando): busca de novo o mesmo texto. */
+  function retry() {
+    setFetched(null);
+    setAttempt((n) => n + 1);
+  }
 
   function choose(place: PlaceResult) {
     onAdd(place);
@@ -117,6 +125,7 @@ export function PlaceSearch({ latitude, longitude, onAdd, disabled, hint, id }: 
         }}
         onFocus={() => {
           if (query.length >= MIN_CHARS) setOpen(true);
+          if (settled?.status === "error") retry();
         }}
         onKeyDown={handleKeyDown}
         disabled={disabled}
@@ -152,7 +161,18 @@ export function PlaceSearch({ latitude, longitude, onAdd, disabled, hint, id }: 
           ) : settled?.status === "error" ? (
             <li role="presentation" className="flex items-start gap-2.5 px-4 py-3 text-sm text-danger-text">
               <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
-              <span>{settled.message ?? "Não foi possível buscar lugares agora."} Tente de novo em instantes.</span>
+              <span className="min-w-0 flex-1">
+                {settled.message ?? "Não foi possível buscar lugares agora."}{" "}
+                <button
+                  type="button"
+                  // Mantém o foco no campo (e a lista aberta) ao clicar.
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={retry}
+                  className="font-semibold text-primary underline underline-offset-2"
+                >
+                  Tentar de novo
+                </button>
+              </span>
             </li>
           ) : results.length === 0 ? (
             <li role="presentation" className="flex items-center gap-2.5 px-4 py-3 text-sm text-text-muted">

@@ -13,7 +13,7 @@ import type { MicroTripMode, PlaceResult } from "@/types/api";
 
 const DEFAULT_URL = "http://localhost:8080";
 const ROUTE_TIMEOUT_MS = 25_000;
-const PLACES_TIMEOUT_MS = 12_000;
+const PLACES_TIMEOUT_MS = 20_000;
 const WAKE_TIMEOUT_MS = 60_000;
 
 function engineUrl(path: string): string {

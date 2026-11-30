@@ -191,6 +191,8 @@ export function MicroTripDetail({ id }: { id: string }) {
           after < before
             ? `Roteiro otimizado: ${formatDistance(before)} → ${formatDistance(after)}`
             : `A ordem atual já era a mais curta (${formatDistance(after)}).`,
+          // É o resultado principal da ação: fica mais tempo na tela que os outros avisos.
+          { duration: 8000 },
         );
       } else {
         toast.success("Roteiro otimizado!");
