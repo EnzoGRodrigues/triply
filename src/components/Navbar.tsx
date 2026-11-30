@@ -27,7 +27,8 @@ export function Navbar() {
         </Suspense>
 
         <div className="ml-auto flex items-center gap-1 sm:gap-2">
-          <div className="hidden items-center gap-2.5 sm:flex" aria-live="polite">
+          {/* Entre 768 e 1023 px a navbar fica sem o nome para caber os 4 links. */}
+          <div className="hidden items-center gap-2.5 sm:flex md:max-lg:hidden" aria-live="polite">
             <Avatar />
             {loading ? (
               <Skeleton className="h-4 w-24" />
