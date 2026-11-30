@@ -188,7 +188,7 @@ roteiros/
    ├─ api/      # controllers: RouteController (/v1/route/*), PlacesController (/v1/places), HealthController
    ├─ route/    # Distances (Haversine × 1,3), TravelMode (velocidades), RouteCalculator, RouteOptimizer
    ├─ places/   # PhotonClient, PhotonParser (GeoJSON → lugar), PlaceCategories (pt-BR), PlacesCache (10 min)
-   ├─ config/   # RestClient do Photon: URL, User-Agent, timeout de 5 s
+   ├─ config/   # RestClient do Photon: URL, User-Agent, timeout de 9 s
    └─ error/    # erros no mesmo formato ApiError do Next, em pt-BR
 ```
 
@@ -247,5 +247,5 @@ Do Photon, da komoot, que busca nos dados do OpenStreetMap. É gratuito e sem ch
 - **Ao vivo:** entre como Enzo, abra `/micro-viagens` → "Um dia na Paulista". Mostre o mapa, o resumo (4,61 km) e clique em **"Otimizar roteiro"**: o IMS e o Trianon trocam de lugar e o percurso cai para 4,43 km. Explique com a tabela da seção 4.
 - **Troque o modo** para bicicleta: a distância fica igual e os tempos caem — é o mesmo cálculo com outra velocidade.
 - **Busque "Ibirapuera"** e adicione como parada: é o caminho front → Next → Java → Photon.
-- **Mostre o Java rodando:** o `/health` do serviço no Render (URL do serviço no Render; ex.: `https://triply-roteiros.onrender.com/health`) e o código de `RouteOptimizer.java`.
+- **Mostre o Java rodando:** o `/health` do serviço no Render (`https://triply-roteiros.onrender.com/health`) e o código de `RouteOptimizer.java`.
 - **Antes de começar:** abra `/micro-viagens` uns minutos antes para o Render acordar.

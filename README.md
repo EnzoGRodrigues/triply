@@ -8,7 +8,7 @@ Trabalho da disciplina **DSW3 – Desenvolvimento Web 3**. O protótipo original
 |---|---|
 | 🚀 **App no ar (Vercel)** | **https://triply-kappa-sepia.vercel.app** — entre com `enzo@triply.app` / `triply123` · [docs da API](https://triply-kappa-sepia.vercel.app/api-docs) |
 | 📘 **Guia do projeto (estudo e apresentação)** | [`docs/guia/`](docs/guia/README.md): como funciona, APIs, conexão front ↔ back, onde os dados ficam e micro viagens + Java |
-| ☕ **Motor de roteiros (Java)** | código em [`roteiros/`](roteiros/) · no ar no Render (URL do serviço no Render; ex.: `https://triply-roteiros.onrender.com`) — só o back do Next o chama |
+| ☕ **Motor de roteiros (Java)** | código em [`roteiros/`](roteiros/) · no ar no Render em [`triply-roteiros.onrender.com`](https://triply-roteiros.onrender.com/health) — só o back do Next o chama |
 | 📚 **Documentação interativa da API** | [`/api-docs`](http://localhost:3000/api-docs) (OpenAPI 3.1, com "Try it") · spec em [`/api/openapi.json`](http://localhost:3000/api/openapi.json) |
 | 📖 **Referência dos endpoints** | [`docs/API.md`](docs/API.md) |
 | 🧭 **Arquitetura e APIs externas (página do app)** | [`/sobre`](http://localhost:3000/sobre) |
@@ -114,7 +114,7 @@ flowchart LR
   SVC -- "repositórios" --> DB
   SVC -- "timeout 5 s · cache · fallback · erro vira null" --> EXT
   SVC -- "ROTEIROS_URL · JSON servidor a servidor" --> JV
-  JV -- "timeout 5 s · cache 10 min" --> PH
+  JV -- "timeout 9 s · cache 10 min" --> PH
 ```
 
 **Fluxo "planejar uma viagem"** — onde as APIs próprias e as externas se encontram:
@@ -259,7 +259,7 @@ O Next procura o motor em `ROTEIROS_URL` (padrão `http://localhost:8080`, entã
 | `DB_DRIVER` | `memory` (padrão, quando ausente) ou `postgres`. Qualquer outro valor derruba a subida com uma mensagem clara. |
 | `DATABASE_URL` | Só no modo `postgres`: conexão do app. Na Vercel/Neon, use a URL **pooled**. |
 | `DATABASE_URL_UNPOOLED` *(opcional)* | Só no modo `postgres`: conexão direta, usada pelas migrações (`drizzle-kit`) quando existir. |
-| `ROTEIROS_URL` *(opcional)* | URL do motor de roteiros (serviço Java). Padrão: `http://localhost:8080`. Em produção, a URL do serviço no Render (ex.: `https://triply-roteiros.onrender.com`). Não é segredo. |
+| `ROTEIROS_URL` *(opcional)* | URL do motor de roteiros (serviço Java). Padrão: `http://localhost:8080`. Em produção: `https://triply-roteiros.onrender.com`. Não é segredo. |
 
 Nenhuma das APIs externas exige chave, e o serviço Java não tem variável secreta.
 
@@ -369,7 +369,7 @@ O serviço não tem banco nem segredo: basta criar o *web service*.
 - **Pelo Blueprint (recomendado):** no Render, **New → Blueprint**, escolha o repositório. O [`render.yaml`](render.yaml) da raiz já descreve tudo: serviço `triply-roteiros`, `runtime: docker`, `rootDir: roteiros`, plano `free`, *health check* em `/health`, deploy a cada commit que mexa em `roteiros/**` e `PHOTON_URL=https://photon.komoot.io`.
 - **Ou à mão:** **New → Web Service → Public Git Repository** (cole a URL do repositório), **Root Directory** `roteiros`, **Runtime** Docker (usa `roteiros/Dockerfile`), **Instance Type** Free, **Health Check Path** `/health`.
 
-O primeiro build leva alguns minutos (baixa as dependências do Maven). Confira com `curl https://triply-roteiros.onrender.com/health` (troque pela URL do serviço no Render) → `{"status":"ok"}`.
+O primeiro build leva alguns minutos (baixa as dependências do Maven). Confira com `curl https://triply-roteiros.onrender.com/health` → `{"status":"ok"}`.
 
 ### 3. App — Vercel
 
@@ -377,7 +377,7 @@ O primeiro build leva alguns minutos (baixa as dependências do Maven). Confira 
 2. **Variáveis** (**Settings → Environment Variables**, todos os ambientes):
    - `JWT_SECRET` — valor aleatório de 32+ caracteres (`openssl rand -base64 48`);
    - `DB_DRIVER=postgres` (as `DATABASE_URL*` já vieram da integração Neon);
-   - `ROTEIROS_URL` — a URL do serviço no Render (ex.: `https://triply-roteiros.onrender.com`, sem barra no fim).
+   - `ROTEIROS_URL` — a URL do serviço no Render — no Triply, `https://triply-roteiros.onrender.com` (sem barra no fim).
 3. **Deploy:** faça `git push` (ou **Redeploy** no painel) — variável nova só vale num deploy novo. O log de subida deve dizer `[db] PostgreSQL (...)`. Abra `https://<seu-projeto>.vercel.app/api-docs` e entre com a conta demo (`enzo@triply.app` / `triply123`).
 
 ### Alternativa: rodar na Vercel em modo memória

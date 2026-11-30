@@ -646,7 +646,7 @@ curl -s -X POST http://localhost:8080/v1/route/summary -H 'Content-Type: applica
 | `DB_DRIVER` | não | `memory` (padrão) ou `postgres` (produção). |
 | `DATABASE_URL` | no modo `postgres` | Conexão do app (na Neon, a URL **pooled**). |
 | `DATABASE_URL_UNPOOLED` | não | Conexão direta, usada pelas migrações (`npm run db:migrate`). |
-| `ROTEIROS_URL` | não | URL base do motor de roteiros (serviço Java). Padrão: `http://localhost:8080`. Em produção, a URL do serviço no Render (ex.: `https://triply-roteiros.onrender.com`). |
+| `ROTEIROS_URL` | não | URL base do motor de roteiros (serviço Java). Padrão: `http://localhost:8080`. Em produção: `https://triply-roteiros.onrender.com`. |
 
 No serviço Java: `PORT` (definida pelo Render; local 8080) e `PHOTON_URL` (padrão `https://photon.komoot.io`). Nenhuma é segredo.
 
