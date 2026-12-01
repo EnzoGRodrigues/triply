@@ -4,7 +4,7 @@
  * com números como `number` e datas de calendário como "YYYY-MM-DD".
  */
 
-import type { Companions, CoverImageSource, Transport, TripStatus } from "@/types/api";
+import type { Companions, CoverImageSource, MicroTripMode, Transport, TripStatus } from "@/types/api";
 
 export interface UserRecord {
   id: string;
@@ -124,3 +124,81 @@ export interface LoginAttemptSummary {
   /** Mesmo e-mail, qualquer IP. */
   email: AttemptWindow;
 }
+
+/* ───────────────────────────── Micro viagens ───────────────────────────── */
+
+/** Campos da micro viagem que o usuário preenche/edita. */
+export interface MicroTripFields {
+  title: string;
+  city: string;
+  region: string | null;
+  country: string | null;
+  countryCode: string | null;
+  latitude: number;
+  longitude: number;
+  /** "YYYY-MM-DD" */
+  date: string | null;
+  mode: MicroTripMode;
+  notes: string | null;
+  rating: number | null;
+}
+
+/** Percurso calculado pelo motor de roteiros (Java), guardado junto da micro viagem. */
+export interface MicroTripRoute {
+  distanceKm: number;
+  travelMinutes: number;
+  visitMinutes: number;
+  totalMinutes: number;
+}
+
+/** Parada a gravar, já com o trecho desde a anterior (quando calculado). */
+export interface NewMicroTripStop {
+  id?: string;
+  name: string;
+  address: string | null;
+  category: string | null;
+  latitude: number;
+  longitude: number;
+  durationMinutes: number;
+  notes: string | null;
+  legDistanceKm: number | null;
+  legMinutes: number | null;
+}
+
+export interface MicroTripStopRecord extends NewMicroTripStop {
+  id: string;
+  position: number;
+}
+
+export interface MicroTripRecord extends MicroTripFields {
+  id: string;
+  userId: string;
+  status: TripStatus;
+  completedAt: Date | null;
+  route: MicroTripRoute | null;
+  /** Em ordem de visita. */
+  stops: MicroTripStopRecord[];
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface NewMicroTrip extends Partial<Omit<MicroTripFields, "title" | "city" | "latitude" | "longitude">> {
+  title: string;
+  city: string;
+  latitude: number;
+  longitude: number;
+  /** Opcionais: o seed usa ids e datas fixos. */
+  id?: string;
+  status?: TripStatus;
+  completedAt?: Date | null;
+  route?: MicroTripRoute | null;
+  stops?: NewMicroTripStop[];
+  createdAt?: Date;
+  updatedAt?: Date;
+}
+
+/** Atualização parcial: chave ausente (`undefined`) = mantém; `null` = limpa. */
+export type MicroTripPatch = Partial<MicroTripFields> & {
+  status?: TripStatus;
+  completedAt?: Date | null;
+};

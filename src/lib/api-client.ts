@@ -10,6 +10,12 @@ import type {
   DestinationInsightsResponse,
   DestinationSearchResponse,
   LoginInput,
+  MicroTripInput,
+  MicroTripListResponse,
+  MicroTripResponse,
+  MicroTripStopsInput,
+  MicroTripUpdateInput,
+  PlaceSearchResponse,
   ProfileResponse,
   RegisterInput,
   TripInput,
@@ -105,7 +111,7 @@ function buildUrl(path: string, query?: Query): string {
 }
 
 async function request<T>(
-  method: "GET" | "POST" | "PATCH" | "DELETE",
+  method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE",
   path: string,
   { body, query, signal, cacheable }: RequestOptions = {},
 ): Promise<T> {
@@ -190,6 +196,40 @@ export const deleteTrip = (id: string) =>
 
 export const completeTrips = (input: CompleteTripsInput) =>
   request<TripListResponse>("POST", "/api/trips/complete", { body: input });
+
+/* ───────────────────────────── Micro viagens ───────────────────────────── */
+
+const microTripPath = (id: string) => `/api/micro-trips/${encodeURIComponent(id)}`;
+
+export const listMicroTrips = (status?: TripStatus, signal?: AbortSignal) =>
+  request<MicroTripListResponse>("GET", "/api/micro-trips", { query: { status }, signal });
+
+export const getMicroTrip = (id: string, signal?: AbortSignal) =>
+  request<MicroTripResponse>("GET", microTripPath(id), { signal });
+
+export const createMicroTrip = (input: MicroTripInput) =>
+  request<MicroTripResponse>("POST", "/api/micro-trips", { body: input });
+
+export const updateMicroTrip = (id: string, input: MicroTripUpdateInput) =>
+  request<MicroTripResponse>("PATCH", microTripPath(id), { body: input });
+
+export const deleteMicroTrip = (id: string) => request<void>("DELETE", microTripPath(id));
+
+/** Substitui as paradas (na ordem enviada) e recalcula o percurso. */
+export const saveMicroTripStops = (id: string, input: MicroTripStopsInput) =>
+  request<MicroTripResponse>("PUT", `${microTripPath(id)}/stops`, { body: input });
+
+/** Reordena as paradas para o menor percurso (motor de roteiros). */
+export const optimizeMicroTrip = (id: string) =>
+  request<MicroTripResponse>("POST", `${microTripPath(id)}/optimize`);
+
+/** Lugares perto do ponto informado (centro da cidade da micro viagem). */
+export const searchPlaces = (q: string, lat: number, lon: number, signal?: AbortSignal) =>
+  request<PlaceSearchResponse>("GET", "/api/places", {
+    query: { q, lat, lon },
+    signal,
+    cacheable: true,
+  });
 
 /* ─────────────────────────── Destinos (APIs externas) ─────────────────────────── */
 

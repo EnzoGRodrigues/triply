@@ -1,5 +1,6 @@
 import { buildDemoData } from "../demo";
-import type { UserRecord } from "../types";
+import type { MicroTripRecord, UserRecord } from "../types";
+import { createMicroTripRecord } from "./micro-trip-model";
 import { createStoredTrip, type StoredTrip } from "./trip-model";
 
 export interface LoginAttemptEntry {
@@ -13,6 +14,7 @@ export interface MemoryStore {
   /** e-mail (normalizado) → id: garante e-mail único. */
   userIdsByEmail: Map<string, string>;
   trips: Map<string, StoredTrip>;
+  microTrips: Map<string, MicroTripRecord>;
   loginAttempts: LoginAttemptEntry[];
 }
 
@@ -30,10 +32,11 @@ function createSeededStore(): MemoryStore {
     users: new Map(),
     userIdsByEmail: new Map(),
     trips: new Map(),
+    microTrips: new Map(),
     loginAttempts: [],
   };
 
-  for (const { user, trips } of buildDemoData()) {
+  for (const { user, trips, microTrips } of buildDemoData()) {
     const record: UserRecord = {
       id: user.id,
       name: user.name,
@@ -46,6 +49,10 @@ function createSeededStore(): MemoryStore {
     for (const trip of trips) {
       const stored = createStoredTrip(record.id, trip);
       store.trips.set(stored.record.id, stored);
+    }
+    for (const microTrip of microTrips) {
+      const stored = createMicroTripRecord(record.id, microTrip);
+      store.microTrips.set(stored.id, stored);
     }
   }
   return store;

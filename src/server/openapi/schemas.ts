@@ -1,4 +1,12 @@
-import { exampleInsights, exampleSearchResults, exampleTripRealizada, exampleUser } from "./examples";
+import {
+  exampleInsights,
+  exampleMicroTripPlanejada,
+  exampleMicroTripRealizada,
+  examplePlaceResults,
+  exampleSearchResults,
+  exampleTripRealizada,
+  exampleUser,
+} from "./examples";
 import { nullableRef, ref, type JsonObject } from "./types";
 
 /**
@@ -115,6 +123,44 @@ const tripReportProperties: Record<string, JsonObject> = {
   experience: nullable({ type: "string", maxLength: 5000, description: 'Relato — "Minha experiência".' }),
 };
 
+/* ───────────── campos de entrada da micro viagem (POST e PATCH) ───────────── */
+
+const microTripInputProperties: Record<string, JsonObject> = {
+  title: {
+    type: "string",
+    minLength: 1,
+    maxLength: 120,
+    description: "Nome do roteiro.",
+    examples: ["Domingo de bicicleta no Ibirapuera"],
+  },
+  city: {
+    type: "string",
+    minLength: 1,
+    maxLength: 120,
+    description: "Cidade do roteiro — use o `name` de `GET /api/destinations/search`.",
+    examples: ["São Paulo"],
+  },
+  region: nullable({ type: "string", maxLength: 120, description: "Estado/região. Texto vazio vira `null`.", examples: ["São Paulo"] }),
+  country: nullable({ type: "string", maxLength: 120, description: "País em português.", examples: ["Brasil"] }),
+  countryCode: nullable({
+    type: "string",
+    pattern: "^[A-Za-z]{2}$",
+    description: "ISO 3166-1 alpha-2 (normalizado para maiúsculas).",
+    examples: ["BR"],
+  }),
+  latitude: {
+    type: "number",
+    minimum: -90,
+    maximum: 90,
+    description: "Centro da cidade: centraliza o mapa e restringe a busca de lugares.",
+    examples: [-23.5475],
+  },
+  longitude: { type: "number", minimum: -180, maximum: 180, examples: [-46.63611] },
+  date: nullable(date("Dia do passeio — `YYYY-MM-DD` (opcional).")),
+  mode: { ...ref("MicroTripMode"), description: "Padrão: `a_pe`." },
+  notes: nullable({ type: "string", maxLength: 2000, description: "Observações livres." }),
+};
+
 /* ───────────── componentes ───────────── */
 
 export const schemas: Record<string, JsonObject> = {
@@ -130,6 +176,12 @@ export const schemas: Record<string, JsonObject> = {
     type: "string",
     enum: ["upload", "wikipedia", "externa"],
     description: "`upload` (enviada pelo usuário), `wikipedia` (sugerida automaticamente) ou `externa` (URL informada).",
+  },
+  MicroTripMode: {
+    type: "string",
+    enum: ["a_pe", "bicicleta", "transporte_publico", "carro"],
+    description:
+      "Como a pessoa se desloca entre as paradas. Velocidades médias usadas pelo motor de roteiros: `a_pe` 4,5 km/h · `bicicleta` 14 km/h · `transporte_publico` 18 km/h + 6 min de espera por trecho · `carro` 22 km/h + 3 min por trecho (estacionar).",
   },
   ApiErrorCode: {
     type: "string",
@@ -164,7 +216,7 @@ export const schemas: Record<string, JsonObject> = {
             type: "object",
             additionalProperties: { type: "string" },
             description:
-              "Erros por campo (só em `VALIDATION_ERROR` e `EMAIL_IN_USE`). Chave = nome do campo do body/query; itens de lista usam `trips.0.id`.",
+              "Erros por campo (só em `VALIDATION_ERROR` e `EMAIL_IN_USE`). Chave = nome do campo do body/query; itens de lista usam `trips.0.id` ou `stops.1.name`.",
             examples: [{ email: "Informe um e-mail válido." }],
           },
         },
@@ -404,5 +456,163 @@ export const schemas: Record<string, JsonObject> = {
       image: nullableRef("ImageInsight"),
     },
     examples: [exampleInsights],
+  },
+
+  /* Micro viagens */
+  MicroTripStop: {
+    type: "object",
+    description: "Parada de uma micro viagem. O trecho (`legDistanceKm`, `legMinutes`) vai da parada anterior até esta.",
+    required: [
+      "id", "position", "name", "address", "category", "latitude", "longitude", "durationMinutes", "notes",
+      "legDistanceKm", "legMinutes",
+    ],
+    properties: {
+      id: { type: "string", format: "uuid", description: "Mantido ao otimizar; `PUT .../stops` cria ids novos." },
+      position: { type: "integer", minimum: 0, description: "Posição no roteiro, começando em 0." },
+      name: { type: "string" },
+      address: nullable({ type: "string", description: 'Endereço legível, ex.: "Avenida Paulista, 1578 - Bela Vista".' }),
+      category: nullable({ type: "string", description: 'Tipo do lugar em pt-BR, ex.: "Museu", "Parque".' }),
+      latitude: { type: "number" },
+      longitude: { type: "number" },
+      durationMinutes: { type: "integer", minimum: 0, maximum: 720, description: "Tempo previsto na parada." },
+      notes: nullable({ type: "string" }),
+      legDistanceKm: nullable({
+        type: "number",
+        description: "Distância estimada desde a parada anterior (km, 2 casas). `null` na primeira parada ou sem percurso calculado.",
+      }),
+      legMinutes: nullable({ type: "integer", description: "Tempo estimado desde a parada anterior (min). `null` como acima." }),
+    },
+  },
+  RouteSummary: {
+    type: "object",
+    required: ["distanceKm", "travelMinutes", "visitMinutes", "totalMinutes"],
+    description:
+      "Resumo do percurso calculado pelo motor de roteiros (serviço Java). É uma **estimativa**: distância em linha reta (Haversine) × 1,3 de desvio urbano e velocidade média do modo — não há roteamento por ruas.",
+    properties: {
+      distanceKm: { type: "number", description: "Distância total estimada (km, 2 casas)." },
+      travelMinutes: { type: "integer", description: "Tempo em deslocamento (soma dos trechos)." },
+      visitMinutes: { type: "integer", description: "Soma do tempo nas paradas." },
+      totalMinutes: { type: "integer", description: "`travelMinutes` + `visitMinutes`." },
+    },
+  },
+  MicroTrip: {
+    type: "object",
+    description:
+      "Micro viagem: roteiro de um dia dentro de uma cidade, com paradas em ordem. O percurso é recalculado e gravado junto sempre que as paradas ou o modo mudam.",
+    required: [
+      "id", "status", "title", "city", "region", "country", "countryCode", "latitude", "longitude", "date", "mode",
+      "notes", "rating", "completedAt", "stops", "route", "createdAt", "updatedAt",
+    ],
+    properties: {
+      id: { type: "string", format: "uuid" },
+      status: ref("TripStatus"),
+      title: { type: "string" },
+      city: { type: "string" },
+      region: nullable({ type: "string" }),
+      country: nullable({ type: "string" }),
+      countryCode: nullable({ type: "string", description: "ISO 3166-1 alpha-2." }),
+      latitude: { type: "number", description: "Centro da cidade." },
+      longitude: { type: "number", description: "Centro da cidade." },
+      date: nullable(date("Dia do passeio.")),
+      mode: ref("MicroTripMode"),
+      notes: nullable({ type: "string" }),
+      rating: nullable({ type: "integer", minimum: 1, maximum: 5, description: "Só em micro viagens realizadas." }),
+      completedAt: { ...timestamp("Quando foi marcada como realizada."), type: ["string", "null"] },
+      stops: { type: "array", maxItems: 25, items: ref("MicroTripStop"), description: "Paradas em ordem de visita." },
+      route: nullableRef(
+        "RouteSummary",
+        "`null` com menos de 2 paradas ou quando o motor de roteiros estava fora do ar ao salvar.",
+      ),
+      createdAt: timestamp("Criação."),
+      updatedAt: timestamp("Última atualização."),
+    },
+    examples: [exampleMicroTripPlanejada],
+  },
+  MicroTripResponse: { type: "object", required: ["microTrip"], properties: { microTrip: ref("MicroTrip") } },
+  MicroTripListResponse: {
+    type: "object",
+    required: ["microTrips"],
+    properties: { microTrips: { type: "array", items: ref("MicroTrip") } },
+    examples: [{ microTrips: [exampleMicroTripPlanejada, exampleMicroTripRealizada] }],
+  },
+  MicroTripInput: {
+    type: "object",
+    description:
+      "Corpo de `POST /api/micro-trips` (cria uma micro viagem **planejada**, sem paradas). Obrigatórios: `title`, `city`, `latitude` e `longitude`.",
+    required: ["title", "city", "latitude", "longitude"],
+    properties: microTripInputProperties,
+  },
+  MicroTripUpdateInput: {
+    type: "object",
+    description:
+      "Corpo de `PATCH /api/micro-trips/{id}`: qualquer subconjunto dos campos de `MicroTripInput`, mais `status` e `rating`. Campo omitido = mantém; `null` = limpa (nos campos anuláveis).",
+    properties: {
+      ...microTripInputProperties,
+      status: {
+        ...ref("TripStatus"),
+        description:
+          "`realizada` preenche `completedAt` (quem já era realizada mantém a data). `planejada` limpa `completedAt` e `rating`.",
+      },
+      rating: nullable({
+        type: "integer",
+        minimum: 1,
+        maximum: 5,
+        description: "Avaliação de 1 a 5 estrelas. Só vale para micro viagens realizadas (ou que estão sendo marcadas como realizadas).",
+        examples: [5],
+      }),
+    },
+  },
+  MicroTripStopInput: {
+    type: "object",
+    required: ["name", "latitude", "longitude"],
+    properties: {
+      name: { type: "string", minLength: 1, maxLength: 160, examples: ["MASP"] },
+      address: nullable({ type: "string", maxLength: 300, examples: ["Avenida Paulista, 1578 - Bela Vista"] }),
+      category: nullable({ type: "string", maxLength: 60, examples: ["Museu"] }),
+      latitude: { type: "number", minimum: -90, maximum: 90, examples: [-23.5614] },
+      longitude: { type: "number", minimum: -180, maximum: 180, examples: [-46.6559] },
+      durationMinutes: {
+        type: "integer",
+        minimum: 0,
+        maximum: 720,
+        description: "Tempo previsto na parada, em minutos. Padrão: 60.",
+        examples: [90],
+      },
+      notes: nullable({ type: "string", maxLength: 500 }),
+    },
+  },
+  MicroTripStopsInput: {
+    type: "object",
+    required: ["stops"],
+    description: "Corpo de `PUT /api/micro-trips/{id}/stops`: a lista **completa** de paradas, na ordem de visita.",
+    properties: {
+      stops: {
+        type: "array",
+        maxItems: 25,
+        items: ref("MicroTripStopInput"),
+        description: "De 0 a 25 paradas. Lista vazia remove todas.",
+      },
+    },
+  },
+  PlaceResult: {
+    type: "object",
+    required: ["id", "name", "address", "category", "latitude", "longitude"],
+    properties: {
+      id: { type: "string", description: 'Tipo + id do OpenStreetMap, ex.: "N4337375691" (nó) ou "W24399405" (via).' },
+      name: { type: "string" },
+      address: nullable({ type: "string", description: '"Rua, número - bairro", com o que existir.' }),
+      category: nullable({
+        type: "string",
+        description: 'Categoria do OpenStreetMap traduzida para pt-BR ("Museu", "Parque", "Restaurante"...); `null` quando não há tradução.',
+      }),
+      latitude: { type: "number" },
+      longitude: { type: "number" },
+    },
+  },
+  PlaceSearchResponse: {
+    type: "object",
+    required: ["results"],
+    properties: { results: { type: "array", items: ref("PlaceResult"), maxItems: 8 } },
+    examples: [{ results: examplePlaceResults }],
   },
 };

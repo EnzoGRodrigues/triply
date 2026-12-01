@@ -4,6 +4,7 @@ import type { HttpMethod } from "@/lib/about-data";
 const STYLES: Record<HttpMethod, string> = {
   GET: "bg-primary-soft text-primary",
   POST: "bg-primary text-white",
+  PUT: "bg-[#d7f0e3] text-[#0b5a35]",
   PATCH: "bg-[#ffecc7] text-[#7a4b00]",
   DELETE: "bg-danger-soft text-danger-text",
 };

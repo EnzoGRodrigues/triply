@@ -5,6 +5,7 @@ import { Map, NotebookPen, Plane } from "lucide-react";
 import { getProfile, listTrips } from "@/lib/api-client";
 import { formatMonthYear } from "@/lib/format";
 import { useAsyncData } from "@/hooks/useAsyncData";
+import type { Trip } from "@/types/api";
 import { StatsCard } from "./StatsCard";
 import { TripCard } from "./TripCard";
 import { TripCardSkeleton } from "./TripCardSkeleton";
@@ -15,6 +16,21 @@ import { ErrorState } from "./ui/ErrorState";
 import { Skeleton } from "./ui/Skeleton";
 
 const GRID = "grid gap-4 sm:grid-cols-2 lg:grid-cols-3 lg:gap-5";
+
+/**
+ * Cidades, países e viagens realizadas contados a partir da lista exibida, com a mesma regra
+ * do servidor (`repos.trips.stats`). No banco em memória, `/api/profile` e `/api/trips` podem
+ * cair em instâncias diferentes da Vercel; contando aqui, os números sempre batem com os cards.
+ */
+function countCompleted(trips: Trip[]) {
+  const cities = new Set<string>();
+  const countries = new Set<string>();
+  for (const trip of trips) {
+    cities.add((trip.city ?? trip.destination).toLowerCase());
+    if (trip.countryCode !== null) countries.add(trip.countryCode);
+  }
+  return { cities: cities.size, countries: countries.size, completedTrips: trips.length };
+}
 
 /** Tela de perfil: avatar, nome, estatísticas e grid de viagens realizadas. */
 export function ProfileView() {
@@ -28,6 +44,8 @@ export function ProfileView() {
 
   const user = profile.data?.user;
   const stats = profile.data?.stats;
+  // Se a lista falhar, os números do servidor ficam de reserva.
+  const completed = trips.data ? countCompleted(trips.data) : trips.error ? stats : undefined;
 
   return (
     <div className="space-y-10">
@@ -45,10 +63,11 @@ export function ProfileView() {
                 </h1>
                 <p className="mt-1.5 text-text-muted">
                   Viajante desde {formatMonthYear(user.createdAt)}
-                  {stats ? (
+                  {stats && completed ? (
                     <>
                       {" · "}
-                      {stats.completedTrips} {stats.completedTrips === 1 ? "viagem realizada" : "viagens realizadas"}
+                      {completed.completedTrips}{" "}
+                      {completed.completedTrips === 1 ? "viagem realizada" : "viagens realizadas"}
                       {" · "}
                       {stats.plannedTrips} {stats.plannedTrips === 1 ? "planejada" : "planejadas"}
                     </>
@@ -67,8 +86,12 @@ export function ProfileView() {
           </div>
         </div>
 
-        {stats ? (
-          <StatsCard cities={stats.cities} countries={stats.countries} className="w-full max-w-sm md:w-auto md:min-w-80" />
+        {completed ? (
+          <StatsCard
+            cities={completed.cities}
+            countries={completed.countries}
+            className="w-full max-w-sm md:w-auto md:min-w-80"
+          />
         ) : (
           <Skeleton className="h-[7.5rem] w-full max-w-sm rounded-2xl md:w-80" />
         )}

@@ -15,6 +15,13 @@
       "when": 1791598253792,
       "tag": "0001_login_attempts",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796041417219,
+      "tag": "0002_micro_trips",
+      "breakpoints": true
     }
   ]
 }

@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import type { Metadata } from "next";
-import { BookOpen, Cloud, Code2, FileJson, Layers, Rocket, ShieldCheck } from "lucide-react";
+import { BookOpen, Cloud, Code2, Coffee, Database, FileJson, Layers, Rocket, Route, ShieldCheck } from "lucide-react";
 import { ArchitectureDiagram } from "@/components/ArchitectureDiagram";
 import { EndpointsTable } from "@/components/EndpointsTable";
 import { ExternalApisTable } from "@/components/ExternalApisTable";
@@ -13,7 +13,7 @@ import { PROTECTIONS, STACK } from "@/lib/about-data";
 export const metadata: Metadata = {
   title: "Sobre o projeto",
   description:
-    "Arquitetura do Triply: front React, API REST própria, serviços, banco em memória e as APIs externas consumidas.",
+    "Arquitetura do Triply: front React, API REST própria, serviços, PostgreSQL, motor de roteiros em Java e as APIs externas consumidas.",
 };
 
 interface SectionProps {
@@ -46,16 +46,31 @@ const REQUIREMENTS = [
   {
     icon: Cloud,
     title: "Consumo de API externa",
-    text: "O back-end consome 6 provedores gratuitos (clima, câmbio, geocodificação, imagens) e expõe os dados por rotas próprias.",
+    text: "O back-end consome 7 provedores gratuitos (clima, câmbio, geocodificação, imagens, lugares) e expõe os dados por rotas próprias.",
   },
   {
     icon: Rocket,
     title: "Hospedagem na Vercel",
-    text: "Deploy na Vercel. Na parte 1 os dados ficam em memória no servidor: voltam ao estado inicial quando ele reinicia e, na Vercel, cada instância tem a sua própria memória. Na parte 2 entra o PostgreSQL.",
+    text: "O app Next.js (páginas e API) roda na Vercel. O motor de roteiros em Java fica no Render, porque a Vercel não executa Java.",
+  },
+  {
+    icon: Database,
+    title: "Banco de dados",
+    text: "Em produção, PostgreSQL gerenciado (Neon, pelo Marketplace da Vercel) com Drizzle ORM e migrações SQL. Os dados persistem entre deploys e instâncias.",
+  },
+  {
+    icon: Coffee,
+    title: "Módulo em Java",
+    text: "O serviço triply-roteiros (Java 21 + Spring Boot) calcula percursos, otimiza a ordem das paradas e busca lugares. É chamado só pelo back, servidor a servidor.",
+  },
+  {
+    icon: Route,
+    title: "Micro viagens",
+    text: "Roteiros de um dia dentro de uma cidade: paradas em ordem, mapa, busca de lugares, otimização do roteiro e distância e tempo estimados.",
   },
 ] as const;
 
-const FLOW = [
+const TRIP_FLOW = [
   {
     title: "Digita o destino",
     text: "Depois de ~300 ms sem digitar, o front chama GET /api/destinations/search. O back consulta o Open-Meteo Geocoding.",
@@ -66,9 +81,45 @@ const FLOW = [
   },
   {
     title: "Salva o plano",
-    text: "POST /api/trips grava no banco em memória. Se faltar moeda, temperatura ou capa, o serviço de enriquecimento completa sem travar o salvamento.",
+    text: "POST /api/trips grava no banco (PostgreSQL em produção). Se faltar moeda, temperatura ou capa, o serviço de enriquecimento completa sem travar o salvamento.",
   },
 ] as const;
+
+const MICRO_TRIP_FLOW = [
+  {
+    title: "Busca um lugar",
+    text: "GET /api/places chama o motor de roteiros (Java), que consulta o Photon (OpenStreetMap) perto do centro da cidade e devolve nome, endereço e categoria.",
+  },
+  {
+    title: "Salva as paradas",
+    text: "PUT /api/micro-trips/{id}/stops: o Next pede ao Java as distâncias e os tempos de cada trecho e grava paradas e percurso no PostgreSQL.",
+  },
+  {
+    title: "Otimiza o roteiro",
+    text: "POST /api/micro-trips/{id}/optimize: o Java reordena as paradas (vizinho mais próximo + 2-opt, com a primeira fixa) e o Next grava a nova ordem.",
+  },
+] as const;
+
+interface FlowStep {
+  title: string;
+  text: string;
+}
+
+function FlowSteps({ steps }: { steps: readonly FlowStep[] }) {
+  return (
+    <ol className="grid gap-4 md:grid-cols-3">
+      {steps.map((step, index) => (
+        <li key={step.title} className="relative rounded-2xl bg-surface p-6 shadow-card">
+          <span className="grid size-9 place-items-center rounded-full bg-primary font-display text-base text-white">
+            {index + 1}
+          </span>
+          <h3 className="mt-4 font-display text-lg font-medium">{step.title}</h3>
+          <p className="mt-1.5 break-words text-text-muted">{step.text}</p>
+        </li>
+      ))}
+    </ol>
+  );
+}
 
 export default function AboutPage() {
   return (
@@ -99,7 +150,8 @@ export default function AboutPage() {
           </h1>
           <p className="mt-5 max-w-2xl text-pretty text-lg text-white/85">
             Um web app de viagens: o usuário planeja destinos (com moeda, clima e foto sugeridos por APIs
-            externas), registra como foi cada viagem e acompanha as cidades e países que já conheceu.
+            externas), registra como foi cada viagem, monta roteiros de um dia dentro de uma cidade e acompanha
+            as cidades e países que já conheceu.
           </p>
           <ul className="mt-7 flex flex-wrap gap-2" aria-label="Tecnologias">
             {STACK.map((tech) => (
@@ -131,7 +183,7 @@ export default function AboutPage() {
           id="arquitetura"
           eyebrow="Como as peças se conectam"
           title="Arquitetura"
-          intro="Quatro camadas: o front React fala só com a API REST própria; os serviços do servidor acessam o banco e as APIs externas."
+          intro="O front React fala só com a API REST própria; os serviços do servidor acessam o banco, o motor de roteiros em Java e as APIs externas."
         >
           <ArchitectureDiagram />
           <aside className="mt-6 flex gap-4 rounded-2xl bg-primary-faint p-5 ring-1 ring-primary/10 sm:p-6">
@@ -141,12 +193,13 @@ export default function AboutPage() {
             <div>
               <h3 className="font-display text-lg font-medium text-primary">Camada de repositórios</h3>
               <p className="mt-1 text-text-muted">
-                Os serviços acessam os dados só por repositórios. Na parte 1 a implementação guarda tudo em
-                memória — é o padrão,{" "}
+                Os serviços acessam os dados só por repositórios. Em produção a implementação é o PostgreSQL
+                (Neon),{" "}
                 <code className="rounded bg-white px-1.5 py-0.5 font-mono text-[0.8rem]">
-                  DB_DRIVER=memory
+                  DB_DRIVER=postgres
                 </code>
-                . Na parte 2 basta trocar a implementação para PostgreSQL: rotas e front não mudam.
+                ; para rodar localmente sem instalar nada, o padrão continua sendo o banco em memória. Trocar um
+                pelo outro não muda rotas nem front.
               </p>
             </div>
           </aside>
@@ -158,24 +211,23 @@ export default function AboutPage() {
           title="Exemplo: planejando uma viagem"
           intro="Um fluxo que atravessa todas as camadas e mostra o consumo de API externa."
         >
-          <ol className="grid gap-4 md:grid-cols-3">
-            {FLOW.map((step, index) => (
-              <li key={step.title} className="relative rounded-2xl bg-surface p-6 shadow-card">
-                <span className="grid size-9 place-items-center rounded-full bg-primary font-display text-base text-white">
-                  {index + 1}
-                </span>
-                <h3 className="mt-4 font-display text-lg font-medium">{step.title}</h3>
-                <p className="mt-1.5 text-text-muted">{step.text}</p>
-              </li>
-            ))}
-          </ol>
+          <FlowSteps steps={TRIP_FLOW} />
+        </Section>
+
+        <Section
+          id="fluxo-micro"
+          eyebrow="Parte 2"
+          title="Exemplo: montando uma micro viagem"
+          intro="O caminho até o serviço Java: o front só chama a API própria; o Next conversa com o motor de roteiros e guarda tudo no banco. O motor não tem banco nem segredos."
+        >
+          <FlowSteps steps={MICRO_TRIP_FLOW} />
         </Section>
 
         <Section
           id="endpoints"
           eyebrow="API REST própria"
           title="Endpoints"
-          intro="Todas as rotas respondem JSON em português. Rotas de viagem só enxergam as viagens do usuário logado."
+          intro="Todas as rotas respondem JSON em português. Rotas de viagem e de micro viagem só enxergam os dados do usuário logado."
         >
           <EndpointsTable />
           <div className="mt-5 flex flex-wrap gap-3">
@@ -201,7 +253,7 @@ export default function AboutPage() {
           id="apis-externas"
           eyebrow="Consumidas pelo back-end"
           title="APIs externas"
-          intro="Seis provedores gratuitos e sem chave — Open-Meteo, AwesomeAPI, ExchangeRate-API, Frankfurter, Wikipédia e Wikimedia Commons —, mais as bandeiras do FlagCDN e um dataset local de países. As telas mostram a fonte de cada dado exibido."
+          intro="Sete provedores gratuitos e sem chave — Open-Meteo, AwesomeAPI, ExchangeRate-API, Frankfurter, Wikipédia, Wikimedia Commons e Photon (consultado pelo motor Java) —, mais as bandeiras do FlagCDN, os tiles do mapa do OpenStreetMap e um dataset local de países. As telas mostram a fonte de cada dado exibido."
         >
           <ExternalApisTable />
 
@@ -233,6 +285,11 @@ export default function AboutPage() {
                   for a fonte.
                 </li>
                 <li>Imagens da Wikipédia/Wikimedia Commons, com autor, licença (CC BY / CC BY-SA) e link.</li>
+                <li>
+                  Mapa e lugares: ©{" "}
+                  <ExternalSource name="OpenStreetMap" href="https://www.openstreetmap.org/copyright" /> (ODbL),
+                  busca pelo <ExternalSource name="Photon" href="https://photon.komoot.io" /> (komoot).
+                </li>
               </ul>
             </div>
           </div>

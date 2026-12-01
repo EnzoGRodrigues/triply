@@ -21,7 +21,10 @@ function BottomNavBar({ pathname }: { pathname: string }) {
       aria-label="Principal"
       className="fixed inset-x-0 bottom-0 z-30 border-t border-line/70 bg-white/96 pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_20px_rgb(29_27_32/0.06)] backdrop-blur-md md:hidden"
     >
-      <ul className="mx-auto grid max-w-md grid-cols-3">
+      <ul
+        className="mx-auto grid max-w-md"
+        style={{ gridTemplateColumns: `repeat(${NAV_ITEMS.length}, minmax(0, 1fr))` }}
+      >
         {NAV_ITEMS.map((item) => {
           const active = isActive(item, pathname);
           const Icon = item.icon;
@@ -30,7 +33,8 @@ function BottomNavBar({ pathname }: { pathname: string }) {
               <Link
                 href={item.href}
                 aria-current={active ? "page" : undefined}
-                className="group flex flex-col items-center gap-1 px-2 pb-2 pt-2.5 text-[0.7rem] font-medium"
+                aria-label={item.label}
+                className="group flex flex-col items-center gap-1 px-1 pb-2 pt-2.5 text-[0.7rem] font-medium"
               >
                 <span
                   className={cn(
@@ -40,7 +44,12 @@ function BottomNavBar({ pathname }: { pathname: string }) {
                 >
                   <Icon className="size-[22px]" aria-hidden />
                 </span>
-                <span className={active ? "text-primary" : "text-text-muted"}>{item.shortLabel}</span>
+                <span
+                  aria-hidden
+                  className={cn("max-w-full truncate", active ? "text-primary" : "text-text-muted")}
+                >
+                  {item.shortLabel}
+                </span>
               </Link>
             </li>
           );

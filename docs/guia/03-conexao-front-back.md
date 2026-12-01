@@ -4,7 +4,7 @@ Este documento explica, de ponta a ponta, como uma tela do Triply pede dados ao 
 
 ## Resumo em 30 segundos
 
-- O front (React, no navegador) só fala com a **API própria** em `/api/*`, por `fetch` e JSON. Nunca chama APIs externas nem o banco.
+- O front (React, no navegador) só fala com a **API própria** em `/api/*`, por `fetch` e JSON. Nunca chama APIs externas, o banco nem o serviço Java.
 - Front e back usam os **mesmos tipos TypeScript**, definidos em [`src/types/api.ts`](../../src/types/api.ts).
 - No front, um único arquivo monta as requisições e traduz os erros: [`src/lib/api-client.ts`](../../src/lib/api-client.ts). Hooks cuidam de carregamento, erro e estado vazio.
 - No back, cada rota passa pelo wrapper `apiRoute`: valida com **zod**, confere a sessão e devolve erros sempre no formato `{ error: { code, message, fields } }`.
@@ -18,7 +18,9 @@ flowchart LR
   A --> S["Serviços<br/>(src/server)"]
   S --> D[("Banco<br/>via repositórios")]
   S --> X["APIs externas<br/>Open-Meteo, câmbio, Wikipédia"]
-  B -.->|"só imagens: img src"| I["Wikimedia e flagcdn"]
+  S -->|"ROTEIROS_URL"| J["Motor de roteiros<br/>(Java, Render)"]
+  J --> P["Photon<br/>(lugares)"]
+  B -.->|"só imagens: img src"| I["Wikimedia, flagcdn<br/>e tiles do OpenStreetMap"]
 ```
 
 Por que não chamar as APIs externas direto do navegador?
@@ -31,7 +33,9 @@ Por que não chamar as APIs externas direto do navegador?
 | **CORS** | É a regra do navegador que impede um site de ler respostas de **outro domínio**, a menos que o outro lado permita. Como o front chama a **própria origem** (`/api/...`), não há CORS, e o cookie vai junto. |
 | **Padronização** | O servidor traduz formatos diferentes de cada provedor para um só (`DestinationInsightsResponse`) e trata falhas: um bloco que falha vira `null`. |
 
-A única exceção são **arquivos de imagem**: as fotos da Wikimedia e as bandeiras do flagcdn são carregadas pelo navegador em `<img src>`, usando a URL que a API devolveu. Isso não é uma chamada de API.
+A única exceção são **arquivos de imagem**: as fotos da Wikimedia e as bandeiras do flagcdn são carregadas pelo navegador em `<img src>`, usando a URL que a API devolveu, e o mapa das micro viagens (Leaflet) baixa os *tiles* do OpenStreetMap. Isso não é uma chamada de API.
+
+O mesmo raciocínio vale para o **serviço Java** da parte 2: o front não sabe que ele existe. O Next confere a sessão, chama o Java servidor a servidor e devolve a resposta no formato de sempre. Assim não há CORS, não há segredo no navegador e, se o Java estiver dormindo no Render, quem lida com isso é o servidor.
 
 ## 2. O contrato compartilhado: `src/types/api.ts`
 
@@ -68,7 +72,7 @@ Toda tela chama funções como `login()`, `listTrips()` ou `createTrip()`. Elas 
 | `VALIDATION_ERROR` com `fields` | Mostra cada mensagem **embaixo do campo** e um aviso "Revise os campos destacados". |
 | `INVALID_CREDENTIALS`, `TOO_MANY_REQUESTS`, `INTERNAL_ERROR`, `NETWORK_ERROR` | Mostram `message` (já em português) num aviso rápido (toast) ou, nas listas, no bloco de erro. |
 | `EMAIL_IN_USE` | Marca o campo e-mail do cadastro (a API manda `fields.email`). |
-| `EXTERNAL_API_ERROR` | O autocomplete mostra "Não foi possível buscar destinos agora". |
+| `EXTERNAL_API_ERROR` | O autocomplete mostra "Não foi possível buscar destinos agora". Nas micro viagens (busca de lugares e "Otimizar roteiro"), a tela mostra a `message` da API, que avisa que o motor de roteiros pode levar até 1 minuto para acordar. |
 | `UNAUTHORIZED` (401) | Não é mostrado como erro: o cliente **sai e vai para o login** (veja abaixo). |
 
 **401 → logout.** Quando a sessão é inválida, `redirectToLogin()` primeiro chama `POST /api/auth/logout` para **apagar o cookie** e depois navega para `/login?next=<página atual>`. Sem apagar o cookie, o `proxy.ts` (que só confere a assinatura) mandaria a pessoa de volta a `/perfil`, e a página entraria em loop. A navegação usa `window.location.replace` (`hardNavigate`, em [`src/lib/navigation.ts`](../../src/lib/navigation.ts)), que recarrega tudo e não deixa a página autenticada no botão "Voltar".
@@ -96,7 +100,7 @@ Toda lista trata os três casos (veja `ProfileView` e `PlansView`):
 
 ### 4.1 Route Handlers e o wrapper `apiRoute`
 
-No Next.js, um arquivo `route.ts` dentro de `src/app/api/` vira uma URL, e as funções exportadas (`GET`, `POST`...) atendem cada método. São 15 operações em 12 arquivos, como [`src/app/api/trips/route.ts`](../../src/app/api/trips/route.ts):
+No Next.js, um arquivo `route.ts` dentro de `src/app/api/` vira uma URL, e as funções exportadas (`GET`, `POST`...) atendem cada método. São 23 operações em 17 arquivos (8 operações e 5 arquivos vieram com as micro viagens), como [`src/app/api/trips/route.ts`](../../src/app/api/trips/route.ts):
 
 ```ts
 export const POST = apiRoute(async (request) => {
@@ -131,7 +135,7 @@ Todo erro tem o mesmo corpo, definido em `ApiError`:
 | 404 | `NOT_FOUND` | Recurso inexistente **ou de outro usuário**. |
 | 409 | `EMAIL_IN_USE` | Cadastro com e-mail já usado. |
 | 429 | `TOO_MANY_REQUESTS` | Muitas tentativas de login (traz o cabeçalho `Retry-After`). |
-| 502 | `EXTERNAL_API_ERROR` | Só a busca de destinos, quando o geocoding está fora do ar. |
+| 502 | `EXTERNAL_API_ERROR` | Busca de destinos com o geocoding fora do ar; busca de lugares e otimização de micro viagem com o motor de roteiros (ou o Photon) fora do ar. |
 | 500 | `INTERNAL_ERROR` | Erro inesperado. |
 
 As respostas JSON com dados do usuário levam `Cache-Control: private, no-store`: não ficam em cache de navegador nem de CDN. (Exceções: a especificação OpenAPI, que é pública, e a capa enviada, que usa cache privado.)
@@ -230,6 +234,38 @@ O que vale explicar neste fluxo:
 - **O front não envia moeda nem temperatura**; só o destino, as coordenadas, as datas, o texto e a capa. Quem completa é o **enriquecimento automático** ([`enrich.ts`](../../src/server/trips/enrich.ts)): se o destino tem coordenadas ou país, o servidor preenche **só o que veio vazio** (valores enviados pelo cliente sempre vencem). Como o `insights` acabou de aquecer o cache, o passo costuma ser rápido.
 - **Salvar nunca depende de API externa:** o enriquecimento tem um orçamento de 8 s, e qualquer falha ou estouro de prazo apenas deixa o campo vazio.
 - **Capa:** o front manda a URL sugerida, uma imagem enviada pela pessoa (já redimensionada para 1280 px, e a API aceita até 2 MB) ou `null` (sem capa). Imagens enviadas ficam em `GET /api/trips/{id}/cover`.
+
+### 6.3 Montar uma micro viagem (parte 2)
+
+A mesma receita, com um passo a mais no servidor: depois de validar e conferir o dono, o Next pede ao **motor de roteiros (Java)** o cálculo e só então grava.
+
+```mermaid
+sequenceDiagram
+  actor U as Pessoa
+  participant F as Front (detalhe da micro viagem)
+  participant A as API do Triply
+  participant J as Motor de roteiros (Java)
+  participant D as Repositório (banco)
+
+  U->>F: digita "Ibirapuera" na busca de lugares
+  F->>F: espera 300 ms sem digitar (debounce)
+  F->>A: GET /api/places?q=Ibirapuera&lat&lon
+  A->>J: GET /v1/places (o Java consulta o Photon)
+  J-->>A: lugares com endereço e categoria
+  A-->>F: 200 { results }
+  U->>F: adiciona a parada e salva o roteiro
+  F->>A: PUT /api/micro-trips/{id}/stops
+  A->>J: POST /v1/route/summary (prazo de 25 s)
+  alt motor no ar
+    J-->>A: trechos e totais
+  else motor fora do ar ou acordando
+    A->>A: segue sem percurso (route: null)
+  end
+  A->>D: microTrips.replaceStops (paradas + percurso)
+  A-->>F: 200 { microTrip }
+```
+
+O detalhe (o algoritmo de otimização, a fórmula da distância e o "sono" do Render) está em [05-micro-viagens-e-java.md](05-micro-viagens-e-java.md).
 
 ## 7. Documentação viva: OpenAPI e `/api-docs`
 
