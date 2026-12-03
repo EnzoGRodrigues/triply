@@ -1,6 +1,6 @@
 # Triply
 
-**Planeje, viva e registre suas viagens.** O Triply é um web app responsivo em que a pessoa planeja viagens, descobre moeda, cotação e clima do destino e, depois de viajar, registra como foi — o perfil mostra as viagens realizadas e quantas cidades e países já foram visitados. Na parte 2 entraram as **micro viagens**: roteiros de um dia dentro de uma cidade, com mapa, busca de lugares, otimização da ordem das paradas e distância e tempo estimados, calculados por um **serviço em Java**.
+**Planeje, viva e registre suas viagens.** O Triply é um web app responsivo em que a pessoa planeja viagens, descobre moeda, cotação e clima do destino e, depois de viajar, registra como foi — o perfil mostra as viagens realizadas e quantas cidades e países já foram visitados. Na parte 2 entraram as **micro viagens**: roteiros de um dia dentro de uma cidade, com mapa, busca de lugares e distância e tempo estimados, calculados por um **serviço em Java**.
 
 Trabalho da disciplina **DSW3 – Desenvolvimento Web 3**. O protótipo original é mobile (Figma); aqui ele foi adaptado para web, *desktop first* e funcionando bem no celular.
 
@@ -43,7 +43,7 @@ Trabalho da disciplina **DSW3 – Desenvolvimento Web 3**. O protótipo original
 | **3. Hospedagem na Vercel** | O app Next.js (páginas e API) roda na Vercel. O serviço Java fica no **Render** (plano gratuito, Docker), porque a Vercel não executa Java. | [Deploy](#deploy-vercel--neon--render) |
 | **4. Banco de dados** *(parte 2)* | **PostgreSQL** gerenciado (**Neon**, pelo Marketplace da Vercel) com **Drizzle ORM** e migrações SQL versionadas (`drizzle/0000`–`0002`). Usuários, viagens, micro viagens e paradas persistem entre deploys e instâncias. O banco em memória continua existindo, só para rodar localmente sem instalar nada. | [Rodando localmente](#modo-postgres-o-mesmo-da-produção) · [`docs/guia/04`](docs/guia/04-armazenamento-de-dados.md) |
 | **5. Módulo em Java** *(parte 2)* | **`triply-roteiros`** (Java 21 + Spring Boot): motor de roteiros *stateless* que calcula distâncias e tempos, otimiza a ordem das paradas (vizinho mais próximo + 2-opt) e busca lugares no Photon. Testes com JUnit e MockMvc. | [`roteiros/`](roteiros/) · [Micro viagens e Java](#micro-viagens-e-o-motor-de-roteiros-java) |
-| **6. Micro viagens** *(parte 2)* | Roteiro de um dia dentro de uma cidade: paradas em ordem, **mapa** (Leaflet + OpenStreetMap), busca de lugares, "Otimizar roteiro" e resumo do percurso por modo (a pé, bicicleta, transporte público, carro). | `/micro-viagens` · [`docs/guia/05`](docs/guia/05-micro-viagens-e-java.md) |
+| **6. Micro viagens** *(parte 2)* | Roteiro de um dia dentro de uma cidade: paradas em ordem, **mapa** (Leaflet + OpenStreetMap), busca de lugares e resumo do percurso por modo (a pé, bicicleta, transporte público, carro). | `/micro-viagens` · [`docs/guia/05`](docs/guia/05-micro-viagens-e-java.md) |
 
 ## Telas e funcionalidades
 
@@ -57,7 +57,7 @@ Trabalho da disciplina **DSW3 – Desenvolvimento Web 3**. O protótipo original
 | `/registrar` | Marcar viagens como realizadas, com avaliação, companhia, gastos e relato | protegido |
 | `/micro-viagens` | Micro viagens (roteiros de um dia), planejadas e realizadas | protegido |
 | `/micro-viagens/nova` | Criar micro viagem: título, cidade (mesmo autocomplete de destinos), data e modo | protegido |
-| `/micro-viagens/[id]` | Montar o roteiro: **mapa**, busca de lugares, paradas em ordem, "Otimizar roteiro", resumo (distância e tempo) e marcar como realizada | protegido |
+| `/micro-viagens/[id]` | Montar o roteiro: **mapa**, busca de lugares, paradas em ordem, resumo (distância e tempo) e marcar como realizada | protegido |
 | `/sobre` | Arquitetura, endpoints e APIs externas (útil na apresentação) | público |
 | `/api-docs` | Documentação interativa da API | público |
 
@@ -183,18 +183,12 @@ sequenceDiagram
   J-->>N: trechos e totais
   N->>DB: grava paradas + percurso
   N-->>F: 200 { microTrip }
-  U->>F: Otimizar roteiro
-  F->>N: POST /api/micro-trips/{id}/optimize
-  N->>J: POST /v1/route/optimize
-  J-->>N: nova ordem + percurso
-  N->>DB: grava a nova ordem
-  N-->>F: 200 { microTrip }
 ```
 
 - **Motor de roteiros** (`roteiros/`, serviço `triply-roteiros`): Java 21 + Spring Boot, **sem banco e sem segredo**. Endpoints internos: `POST /v1/route/summary`, `POST /v1/route/optimize`, `GET /v1/places` e `GET /health` (contrato em [`docs/API.md`](docs/API.md#serviço-java-triply-roteiros)).
 - **Distância:** Haversine (linha reta na esfera) × **1,3** de desvio urbano — é uma estimativa, sem roteamento por ruas. **Tempo:** a pé 4,5 km/h · bicicleta 14 km/h · transporte público 18 km/h + 6 min de espera por trecho · carro 22 km/h + 3 min por trecho, mais o tempo previsto em cada parada.
-- **Otimização:** a primeira parada fica fixa (é a partida); **vizinho mais próximo** + melhoria **2-opt** sobre a distância. O resultado nunca é pior que a ordem atual.
-- **Se o Java estiver fora do ar:** as micro viagens continuam funcionando — as paradas são salvas sem percurso (`route: null`); só "Otimizar" e a busca de lugares mostram erro (`502`, com a mensagem de que o motor pode levar até 1 minuto para acordar).
+- **Otimização (só pela API, `POST /api/micro-trips/{id}/optimize`; a tela não oferece o botão):** a primeira parada fica fixa (é a partida); **vizinho mais próximo** + melhoria **2-opt** sobre a distância. O resultado nunca é pior que a ordem atual.
+- **Se o Java estiver fora do ar:** as micro viagens continuam funcionando — as paradas são salvas sem percurso (`route: null`); só a busca de lugares (e a rota de otimização da API) mostram erro (`502`, com a mensagem de que o motor pode levar até 1 minuto para acordar).
 - **Render gratuito "dorme"** depois de ~15 min sem uso e leva perto de 1 minuto para acordar. Para disfarçar, as rotas `GET`/`POST` das micro viagens disparam um `GET /health` no motor **depois de responder** (`after()` do Next), e os prazos do cliente (`src/server/micro-trips/engine.ts`) são longos: 25 s para percurso, 20 s para a busca.
 
 Explicação para estudo (algoritmo com exemplo, perguntas prováveis): [`docs/guia/05-micro-viagens-e-java.md`](docs/guia/05-micro-viagens-e-java.md).
@@ -244,7 +238,7 @@ npm run dev          # o log passa a mostrar: [db] PostgreSQL (...) — os dados
 
 ### Motor de roteiros (Java, opcional)
 
-Sem ele, as micro viagens **funcionam**, mas sem percurso (distância e tempo), sem "Otimizar roteiro" e sem a busca de lugares. Para subir localmente (precisa do **JDK 21**, ex.: `brew install openjdk@21`; o Maven vem no *wrapper*):
+Sem ele, as micro viagens **funcionam**, mas sem percurso (distância e tempo) e sem a busca de lugares. Para subir localmente (precisa do **JDK 21**, ex.: `brew install openjdk@21`; o Maven vem no *wrapper*):
 
 ```bash
 cd roteiros && JAVA_HOME=/opt/homebrew/opt/openjdk@21 ./mvnw spring-boot:run   # http://localhost:8080
@@ -288,7 +282,7 @@ São 6 contas fixas, todas com a **mesma senha** (`triply123`, pública — é s
 | Wesley | `wesley@triply.app` | `triply123` |
 | Adilson | `adilson@triply.app` | `triply123` |
 
-**Cada conta tem a sua própria cópia das 7 viagens de demonstração** — **2 realizadas** (Espanha e França) e **5 planejadas** (Maragogi, México/Tulum, Indonésia/Bali, Barra Grande e Natal), com as fotos de capa do Wikimedia Commons — **e de 2 micro viagens em São Paulo**: "Um dia na Paulista" (planejada, a pé, 5 paradas fora da melhor ordem, para mostrar o "Otimizar roteiro") e "Centro histórico de São Paulo" (realizada, transporte público, 5 paradas). Assim qualquer pessoa do grupo pode apresentar pela própria conta, e o que uma conta edita, conclui ou apaga **não aparece nas outras** (uma conta nunca enxerga as viagens de outra: acessar o id alheio responde "não encontrada").
+**Cada conta tem a sua própria cópia das 7 viagens de demonstração** — **2 realizadas** (Espanha e França) e **5 planejadas** (Maragogi, México/Tulum, Indonésia/Bali, Barra Grande e Natal), com as fotos de capa do Wikimedia Commons — **e de 2 micro viagens em São Paulo**: "Um dia na Paulista" (planejada, a pé, 5 paradas) e "Centro histórico de São Paulo" (realizada, transporte público, 5 paradas). Assim qualquer pessoa do grupo pode apresentar pela própria conta, e o que uma conta edita, conclui ou apaga **não aparece nas outras** (uma conta nunca enxerga as viagens de outra: acessar o id alheio responde "não encontrada").
 
 Os dados estão em `src/db/seed-data.ts`, com **ids fixos**: no modo memória o banco se popula sozinho no primeiro acesso; no modo Postgres, `npm run db:seed` grava exatamente os mesmos registros. Como os ids não mudam, a sessão de cada conta e links como `/viagens/<id>` continuam válidos depois de um reinício. Os ids das viagens do Enzo são fixos no código; os das outras contas são derivados de forma determinística (SHA-256 do usuário + viagem, em formato UUID v4), então também nunca mudam. Esses e-mails já existem no seed: tentar se cadastrar com um deles responde "e-mail já cadastrado".
 
@@ -386,7 +380,7 @@ Sem definir `DB_DRIVER`, o app usa o banco em memória (foi assim na parte 1). *
 
 ### Pontos de atenção
 
-- **Render gratuito "dorme"** depois de ~15 min sem uso e a primeira chamada leva perto de 1 minuto. **Antes de apresentar**, abra `/micro-viagens` (a rota acorda o serviço) ou chame `/health` do serviço uns minutos antes. Se ele estiver acordando, as paradas são salvas sem percurso e "Otimizar" pede para tentar de novo em instantes.
+- **Render gratuito "dorme"** depois de ~15 min sem uso e a primeira chamada leva perto de 1 minuto. **Antes de apresentar**, abra `/micro-viagens` (a rota acorda o serviço) ou chame `/health` do serviço uns minutos antes. Se ele estiver acordando, as paradas são salvas sem percurso e a busca de lugares pede para tentar de novo em instantes.
 - **Limite de 4,5 MB por requisição** no plano Hobby da Vercel: o front redimensiona a capa para no máximo 1280 px (JPEG) antes do upload, e a API aceita imagens de até 2 MB. (No banco em memória, cada capa enviada ocupa memória da instância.)
 - **SSL (modo Postgres):** a URL do Neon traz `sslmode=require`; o app detecta e conecta com SSL (veja `src/db/postgres/connection.ts`). Localmente não é necessário.
 - **Cookie `Secure`:** em produção a sessão só trafega por HTTPS (a Vercel já serve em HTTPS).

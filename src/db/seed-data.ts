@@ -301,7 +301,7 @@ function withRoute(stops: DemoStop[], { legs, route }: DemoRoute): Pick<NewMicro
 
 /**
  * As 2 micro viagens de demonstração de UMA conta (roteiros em São Paulo): uma planejada, com as
- * paradas fora da melhor ordem (para mostrar o "Otimizar roteiro"), e uma realizada. Ids como em
+ * paradas fora da melhor ordem (a rota de otimização da API as reordena), e uma realizada. Ids como em
  * `demoTrips`: os do Enzo são fixos; os das outras contas são derivados do par (usuário, registro).
  */
 export function demoMicroTrips(userId: string): NewMicroTrip[] {

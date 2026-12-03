@@ -1,6 +1,6 @@
 "use client";
 
-import { CircleDot, MapPinPlus, Save, Undo2, WandSparkles } from "lucide-react";
+import { CircleDot, MapPinPlus, Save, Undo2 } from "lucide-react";
 import { cn } from "@/lib/cn";
 import type { DraftStop } from "@/lib/micro-trip-draft";
 import { MAX_STOPS } from "@/lib/micro-trip-format";
@@ -9,7 +9,7 @@ import { MicroTripStopItem } from "./MicroTripStopItem";
 import { PlaceSearch } from "./PlaceSearch";
 import { Button } from "./ui/Button";
 
-export type StopsBusy = null | "save" | "optimize" | "recalc";
+export type StopsBusy = null | "save" | "recalc";
 
 interface MicroTripStopsPanelProps {
   stops: DraftStop[];
@@ -25,14 +25,11 @@ interface MicroTripStopsPanelProps {
   onDurationBlur: (index: number) => void;
   onSave: () => void;
   onDiscard: () => void;
-  onOptimize: () => void;
   /** Id do campo de busca (para devolver o foco ao remover a última parada). */
   searchId: string;
 }
 
-const MIN_TO_OPTIMIZE = 3;
-
-/** Painel "Roteiro": busca de lugares, lista de paradas editável e ações (salvar/otimizar). */
+/** Painel "Roteiro": busca de lugares, lista de paradas editável e ações (salvar/descartar). */
 export function MicroTripStopsPanel({
   stops,
   latitude,
@@ -46,12 +43,10 @@ export function MicroTripStopsPanel({
   onDurationBlur,
   onSave,
   onDiscard,
-  onOptimize,
   searchId,
 }: MicroTripStopsPanelProps) {
   const locked = busy !== null;
   const full = stops.length >= MAX_STOPS;
-  const canOptimize = stops.length >= MIN_TO_OPTIMIZE;
 
   return (
     <section aria-labelledby="stops-title" className="rounded-2xl bg-surface p-5 shadow-card sm:p-6">
@@ -143,26 +138,7 @@ export function MicroTripStopsPanel({
               Descartar
             </Button>
           ) : null}
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={onOptimize}
-            disabled={!canOptimize || (locked && busy !== "optimize")}
-            loading={busy === "optimize"}
-            icon={<WandSparkles className="size-4" aria-hidden />}
-            aria-describedby="optimize-hint"
-            className="sm:ml-auto"
-          >
-            {dirty ? "Salvar e otimizar" : "Otimizar roteiro"}
-          </Button>
         </div>
-        <p id="optimize-hint" className="mt-2 text-xs text-text-muted">
-          {!canOptimize
-            ? `Otimizar reordena as paradas para o menor percurso — precisa de ao menos ${MIN_TO_OPTIMIZE} paradas.`
-            : dirty
-              ? "As alterações são salvas antes de otimizar."
-              : "Reordena as paradas para o menor percurso."}
-        </p>
       </div>
     </section>
   );

@@ -17,7 +17,7 @@ Quem viaja costuma ter as informações espalhadas: o plano num papel, a cotaç�
 1. **Planejar:** a pessoa escolhe um destino (com autocomplete) e as datas. O app sugere **moeda e cotação, temperatura média e uma foto de capa**, buscadas em APIs externas.
 2. **Registrar:** depois da viagem, ela marca o plano como realizado e conta como foi: nota, companhia, gastos e relato.
 3. **Acompanhar:** o perfil mostra quantas **cidades** e **países** já foram visitados.
-4. **Montar um dia na cidade** *(parte 2)*: numa **micro viagem**, a pessoa escolhe a cidade e o modo (a pé, bicicleta, transporte público, carro), busca lugares ("MASP", "Ibirapuera"), monta as paradas em ordem e vê no mapa a distância e o tempo estimados. O botão "Otimizar roteiro" reordena as paradas para o menor percurso. Detalhes em [05-micro-viagens-e-java.md](05-micro-viagens-e-java.md).
+4. **Montar um dia na cidade** *(parte 2)*: numa **micro viagem**, a pessoa escolhe a cidade e o modo (a pé, bicicleta, transporte público, carro), busca lugares ("MASP", "Ibirapuera"), monta as paradas em ordem e vê no mapa a distância e o tempo estimados. Detalhes em [05-micro-viagens-e-java.md](05-micro-viagens-e-java.md).
 
 ## 2. Ciclo de vida de uma viagem
 
@@ -60,7 +60,7 @@ As outras duas ficam em [`02-perfil-detalhe.png`](../figma/02-perfil-detalhe.png
 | `/registrar` | Marca planos como realizados e responde "Como foi sua viagem?" passo a passo, um plano por vez. | `GET /api/trips?status=planejada` · `POST /api/trips/complete` |
 | `/micro-viagens` | Vê as micro viagens (roteiros de um dia), planejadas e realizadas. | `GET /api/micro-trips` |
 | `/micro-viagens/nova` | Cria uma micro viagem: título, cidade (com o autocomplete de destinos), data e modo. | `GET /api/destinations/search` · `POST /api/micro-trips` |
-| `/micro-viagens/[id]` | Monta o roteiro: mapa, busca de lugares, paradas em ordem, "Otimizar roteiro", resumo do percurso; marca como realizada e avalia. | `GET·PATCH·DELETE /api/micro-trips/{id}` · `GET /api/places` · `PUT /api/micro-trips/{id}/stops` · `POST /api/micro-trips/{id}/optimize` |
+| `/micro-viagens/[id]` | Monta o roteiro: mapa, busca de lugares, paradas em ordem, resumo do percurso; marca como realizada e avalia. | `GET·PATCH·DELETE /api/micro-trips/{id}` · `GET /api/places` · `PUT /api/micro-trips/{id}/stops` |
 | `/sobre` | Página **pública** com arquitetura, endpoints e APIs externas. Não chama a API. | nenhum |
 | `/api-docs` | Página **pública** com a documentação interativa da API, com botão "Try it". | `GET /api/openapi.json` (e qualquer rota que se queira testar) |
 
@@ -173,4 +173,4 @@ Em produção: [triply-kappa-sepia.vercel.app](https://triply-kappa-sepia.vercel
 - **O protótipo virou web:** mostre `docs/figma/` ao lado do app. Aponte o que mudou: navbar no desktop, barra inferior no celular, formulário em duas colunas.
 - **Uma tela, uma API:** cada rota da tabela da seção 3 usa poucos endpoints. É o que liga este guia ao `02-apis.md` e ao `03-conexao-front-back.md`.
 - **Stack com motivo:** Next.js entrega páginas e API juntas, TypeScript garante o contrato, zod valida em tempo de execução, o PostgreSQL guarda os dados em produção (o banco em memória ficou para rodar localmente) e o Java calcula os roteiros das micro viagens.
-- **Ao vivo:** entre como `enzo@triply.app`, abra `/perfil`, encolha a janela até o layout de celular (barra inferior), vá em `/planos/novo` e digite "Bali". Depois abra `/micro-viagens` → "Um dia na Paulista" e clique em "Otimizar roteiro". Por fim, `/sobre` e `/api-docs`.
+- **Ao vivo:** entre como `enzo@triply.app`, abra `/perfil`, encolha a janela até o layout de celular (barra inferior), vá em `/planos/novo` e digite "Bali". Depois abra `/micro-viagens` → "Um dia na Paulista" e mostre o mapa e o resumo do percurso. Por fim, `/sobre` e `/api-docs`.

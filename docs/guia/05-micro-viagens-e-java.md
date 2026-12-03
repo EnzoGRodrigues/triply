@@ -4,11 +4,11 @@ Este documento explica a principal novidade da parte 2: as **micro viagens** e o
 
 ## Resumo em 30 segundos
 
-- **Micro viagem** é um roteiro de **um dia dentro de uma cidade** ("Um dia na Paulista"): título, cidade, data, modo (a pé, bicicleta, transporte público ou carro) e **paradas em ordem**. Tem mapa, busca de lugares, "Otimizar roteiro" e o resumo do percurso (distância e tempo).
+- **Micro viagem** é um roteiro de **um dia dentro de uma cidade** ("Um dia na Paulista"): título, cidade, data, modo (a pé, bicicleta, transporte público ou carro) e **paradas em ordem**. Tem mapa, busca de lugares e o resumo do percurso (distância e tempo). A otimização da ordem existe na API (`POST /api/micro-trips/{id}/optimize`), mas a tela não oferece o botão.
 - **Quem calcula** é o serviço Java **`triply-roteiros`** (Java 21 + Spring Boot, pasta [`roteiros/`](../../roteiros/)), hospedado no **Render**. Distância = **Haversine × 1,3**; otimização = **vizinho mais próximo + 2-opt**; busca de lugares = **Photon** (OpenStreetMap).
 - **Quem guarda** é o Next, no PostgreSQL (tabelas `micro_trips` e `micro_trip_stops`). O Java é **stateless**: sem banco, sem sessão, sem segredo.
 - **O front nunca fala com o Java.** Ele chama `/api/micro-trips/*` e `/api/places`; o Next chama o Java servidor a servidor, pela variável `ROTEIROS_URL`.
-- **Se o Java cair**, as micro viagens continuam funcionando: as paradas são salvas sem percurso. Só "Otimizar" e a busca de lugares mostram erro.
+- **Se o Java cair**, as micro viagens continuam funcionando: as paradas são salvas sem percurso. Só a busca de lugares mostra erro.
 
 ---
 
@@ -142,7 +142,7 @@ Distâncias estimadas (km, já com o fator 1,3) entre as 5 paradas:
 
 **2-opt:** inverter o trecho [Trianon, IMS] troca as ligações MASP → Trianon (0,23) e IMS → Japan House (3,10), que somam 3,33 km, por MASP → IMS (1,17) e Trianon → Japan House (1,98), que somam 3,15 km. Ganha 0,18 km. Nenhuma outra inversão melhora, então o algoritmo para.
 
-**Resultado:** MASP → **IMS → Trianon** → Japan House → Casa das Rosas = 1,17 + 1,15 + 1,98 + 0,13 = **4,43 km**; a pé, 59 min de deslocamento em vez de 61. Na tela, o botão "Otimizar roteiro" mostra exatamente isso.
+**Resultado:** MASP → **IMS → Trianon** → Japan House → Casa das Rosas = 1,17 + 1,15 + 1,98 + 0,13 = **4,43 km**; a pé, 59 min de deslocamento em vez de 61. A rota `POST /api/micro-trips/{id}/optimize` devolve exatamente isso (dá para testar em `/api-docs`; a tela não tem o botão).
 
 **Custo:** a matriz de distâncias tem n² posições e cada rodada do 2-opt testa ≈ n²/2 inversões. Com no máximo 25 paradas, isso é instantâneo.
 
@@ -230,7 +230,7 @@ Não garante, porque o problema é o do caixeiro-viajante, sem algoritmo rápido
 Ela é o ponto de partida (onde a pessoa começa o dia, como o hotel). Mudar a partida mudaria o passeio, não só a ordem.
 
 **O que acontece se o Java cair no meio da apresentação?**
-A micro viagem abre e salva normalmente, só sem distância e tempo. "Otimizar" e a busca de lugares mostram a mensagem de tentar de novo. Para evitar, acordamos o serviço antes.
+A micro viagem abre e salva normalmente, só sem distância e tempo. A busca de lugares mostra a mensagem de tentar de novo. Para evitar, acordamos o serviço antes.
 
 **Como o Next sabe que a resposta do Java está certa?**
 Valida o formato com zod e confere que a ordem otimizada é uma permutação das paradas enviadas. Qualquer coisa fora disso é tratada como "motor indisponível".
@@ -244,7 +244,7 @@ Do Photon, da komoot, que busca nos dados do OpenStreetMap. É gratuito e sem ch
 ## Para a apresentação
 
 - **Frase-chave:** "o Next guarda e protege, o Java calcula". Mostre o diagrama da seção 2.
-- **Ao vivo:** entre como Enzo, abra `/micro-viagens` → "Um dia na Paulista". Mostre o mapa, o resumo (4,61 km) e clique em **"Otimizar roteiro"**: o IMS e o Trianon trocam de lugar e o percurso cai para 4,43 km. Explique com a tabela da seção 4.
+- **Ao vivo:** entre como Enzo, abra `/micro-viagens` → "Um dia na Paulista" e mostre o mapa e o resumo (4,61 km). Para mostrar a otimização, use o "Try it" de `POST /api/micro-trips/{id}/optimize` em `/api-docs` e explique com a tabela da seção 4.
 - **Troque o modo** para bicicleta: a distância fica igual e os tempos caem — é o mesmo cálculo com outra velocidade.
 - **Busque "Ibirapuera"** e adicione como parada: é o caminho front → Next → Java → Photon.
 - **Mostre o Java rodando:** o `/health` do serviço no Render (`https://triply-roteiros.onrender.com/health`) e o código de `RouteOptimizer.java`.

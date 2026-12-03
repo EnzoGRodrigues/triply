@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { MapPinned, Route, WandSparkles } from "lucide-react";
+import { Clock, MapPinned, Route } from "lucide-react";
 import { toast } from "sonner";
 import { createMicroTrip } from "@/lib/api-client";
 import type { MicroTripInput } from "@/types/api";
@@ -13,7 +13,7 @@ import { PageHeader } from "./ui/PageHeader";
 const STEPS = [
   { icon: MapPinned, title: "Escolha a cidade", text: "Ela centraliza o mapa e a busca de lugares." },
   { icon: Route, title: "Adicione as paradas", text: "Museus, parques, restaurantes… na ordem que quiser." },
-  { icon: WandSparkles, title: "Otimize o percurso", text: "O Triply reordena as paradas para andar menos." },
+  { icon: Clock, title: "Veja o percurso", text: "O Triply calcula a distância e o tempo de cada trecho." },
 ];
 
 /** Tela "Nova micro viagem". */

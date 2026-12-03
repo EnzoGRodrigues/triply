@@ -9,7 +9,6 @@ import {
   deleteMicroTrip,
   getErrorMessage,
   getMicroTrip,
-  optimizeMicroTrip,
   saveMicroTripStops,
   updateMicroTrip,
 } from "@/lib/api-client";
@@ -22,7 +21,6 @@ import {
   stopControlId,
   type DraftStop,
 } from "@/lib/micro-trip-draft";
-import { formatDistance } from "@/lib/micro-trip-format";
 import { useAsyncData } from "@/hooks/useAsyncData";
 import type { MicroTrip, MicroTripUpdateInput, PlaceResult } from "@/types/api";
 import { EditMicroTripDialog } from "./EditMicroTripDialog";
@@ -176,35 +174,6 @@ export function MicroTripDetail({ id }: { id: string }) {
     }
   }
 
-  /** Otimiza a ordem. Com alterações pendentes, salva antes (o servidor otimiza o roteiro salvo). */
-  async function handleOptimize() {
-    if (!trip) return;
-    setBusy("optimize");
-    try {
-      const current = dirty ? await persist(stops) : trip;
-      const before = current.route?.distanceKm ?? null;
-      const res = await optimizeMicroTrip(id);
-      applyServer(res.microTrip);
-      const after = res.microTrip.route?.distanceKm ?? null;
-      if (before !== null && after !== null) {
-        toast.success(
-          after < before
-            ? `Roteiro otimizado: ${formatDistance(before)} → ${formatDistance(after)}`
-            : `A ordem atual já era a mais curta (${formatDistance(after)}).`,
-          // É o resultado principal da ação: fica mais tempo na tela que os outros avisos.
-          { duration: 8000 },
-        );
-      } else {
-        toast.success("Roteiro otimizado!");
-      }
-      setAnnouncement(`Nova ordem: ${res.microTrip.stops.map((s, i) => `${i + 1}. ${s.name}`).join(", ")}.`);
-    } catch (err) {
-      toast.error(getErrorMessage(err));
-    } finally {
-      setBusy(null);
-    }
-  }
-
   async function handleUpdate(input: MicroTripUpdateInput) {
     const res = await updateMicroTrip(id, input);
     mutate(() => res.microTrip);
@@ -331,7 +300,6 @@ export function MicroTripDetail({ id }: { id: string }) {
             setDraft(null);
             setAnnouncement("Alterações descartadas.");
           }}
-          onOptimize={handleOptimize}
           searchId={SEARCH_ID}
         />
       </div>

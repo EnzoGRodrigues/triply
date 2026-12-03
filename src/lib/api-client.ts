@@ -219,10 +219,6 @@ export const deleteMicroTrip = (id: string) => request<void>("DELETE", microTrip
 export const saveMicroTripStops = (id: string, input: MicroTripStopsInput) =>
   request<MicroTripResponse>("PUT", `${microTripPath(id)}/stops`, { body: input });
 
-/** Reordena as paradas para o menor percurso (motor de roteiros). */
-export const optimizeMicroTrip = (id: string) =>
-  request<MicroTripResponse>("POST", `${microTripPath(id)}/optimize`);
-
 /** Lugares perto do ponto informado (centro da cidade da micro viagem). */
 export const searchPlaces = (q: string, lat: number, lon: number, signal?: AbortSignal) =>
   request<PlaceSearchResponse>("GET", "/api/places", {

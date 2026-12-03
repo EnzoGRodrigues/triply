@@ -72,7 +72,7 @@ Toda tela chama funções como `login()`, `listTrips()` ou `createTrip()`. Elas 
 | `VALIDATION_ERROR` com `fields` | Mostra cada mensagem **embaixo do campo** e um aviso "Revise os campos destacados". |
 | `INVALID_CREDENTIALS`, `TOO_MANY_REQUESTS`, `INTERNAL_ERROR`, `NETWORK_ERROR` | Mostram `message` (já em português) num aviso rápido (toast) ou, nas listas, no bloco de erro. |
 | `EMAIL_IN_USE` | Marca o campo e-mail do cadastro (a API manda `fields.email`). |
-| `EXTERNAL_API_ERROR` | O autocomplete mostra "Não foi possível buscar destinos agora". Nas micro viagens (busca de lugares e "Otimizar roteiro"), a tela mostra a `message` da API, que avisa que o motor de roteiros pode levar até 1 minuto para acordar. |
+| `EXTERNAL_API_ERROR` | O autocomplete mostra "Não foi possível buscar destinos agora". Na busca de lugares das micro viagens, a tela mostra a `message` da API, que avisa que o motor de roteiros pode levar até 1 minuto para acordar. |
 | `UNAUTHORIZED` (401) | Não é mostrado como erro: o cliente **sai e vai para o login** (veja abaixo). |
 
 **401 → logout.** Quando a sessão é inválida, `redirectToLogin()` primeiro chama `POST /api/auth/logout` para **apagar o cookie** e depois navega para `/login?next=<página atual>`. Sem apagar o cookie, o `proxy.ts` (que só confere a assinatura) mandaria a pessoa de volta a `/perfil`, e a página entraria em loop. A navegação usa `window.location.replace` (`hardNavigate`, em [`src/lib/navigation.ts`](../../src/lib/navigation.ts)), que recarrega tudo e não deixa a página autenticada no botão "Voltar".
