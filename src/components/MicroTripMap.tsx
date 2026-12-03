@@ -1,7 +1,7 @@
 "use client";
 
 import "leaflet/dist/leaflet.css";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { divIcon, latLngBounds, type DivIcon, type Map as LeafletMap } from "leaflet";
 import { MapContainer, Marker, Polyline, TileLayer, Tooltip } from "react-leaflet";
 import { cn } from "@/lib/cn";
@@ -51,6 +51,12 @@ function numberedIcon(n: number): DivIcon {
  */
 export function MicroTripMap({ center, stops, className }: MicroTripMapProps) {
   const [map, setMap] = useState<LeafletMap | null>(null);
+  // Com Cache Components o Next esconde a página (Activity) em vez de desmontá-la. Ao esconder, o
+  // react-leaflet destrói o mapa; ao reaparecer, marcadores e linha tentariam entrar no mapa já
+  // destruído ("Map container is being reused by another instance") e a página cairia. Por isso,
+  // ao esconder, a `key` do mapa muda: ao voltar, o React monta um mapa novo num elemento novo.
+  const [generation, setGeneration] = useState(0);
+  useLayoutEffect(() => () => setGeneration((g) => g + 1), []);
 
   const positions = useMemo(
     () => stops.map((s) => [s.latitude, s.longitude] as [number, number]),
@@ -61,6 +67,8 @@ export function MicroTripMap({ center, stops, className }: MicroTripMapProps) {
 
   useEffect(() => {
     if (!map) return;
+    // Mapa recém-criado (inclusive ao voltar para a página): confere o tamanho real do contêiner.
+    map.invalidateSize();
     const points = signature
       ? signature.split("|").map((p) => p.split(",").map(Number) as [number, number])
       : [];
@@ -77,6 +85,7 @@ export function MicroTripMap({ center, stops, className }: MicroTripMapProps) {
     // `isolate` contém os z-index do Leaflet (até 1000) abaixo da navbar e dos menus.
     <div className={cn("isolate overflow-hidden rounded-card bg-field shadow-card", className)}>
       <MapContainer
+        key={generation}
         ref={setMap}
         center={[center.latitude, center.longitude]}
         zoom={CITY_ZOOM}
