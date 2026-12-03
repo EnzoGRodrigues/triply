@@ -1,5 +1,6 @@
 import type { PlaceResult } from "@/types/api";
 
+import { DATA_CACHE_SECONDS } from "./cache";
 import { fetchJson } from "./http";
 
 /**
@@ -13,8 +14,6 @@ import { fetchJson } from "./http";
 const PHOTON_URL = "https://photon.komoot.io/api/";
 /** A instância pública às vezes leva 10 a 13 s em buscas com várias palavras. */
 const TIMEOUT_MS = 15_000;
-/** Lugares quase não mudam: um dia no Data Cache do Next. */
-const DATA_CACHE_SECONDS = 24 * 60 * 60;
 /** Meia largura da caixa de busca em volta do centro (~35 km), como no Java. */
 const BBOX_DEGREES = 0.35;
 const LIMIT = 8;
@@ -149,7 +148,7 @@ export async function searchPhotonPlaces(q: string, lat: number, lon: number): P
   });
   const data = await fetchJson<PhotonResponse>(`${PHOTON_URL}?${params}`, {
     timeoutMs: TIMEOUT_MS,
-    revalidate: DATA_CACHE_SECONDS,
+    revalidate: DATA_CACHE_SECONDS.photon,
   });
   if (!data || !Array.isArray(data.features)) return null;
 
