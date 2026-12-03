@@ -34,7 +34,7 @@ export function MicroTripsView() {
     <div className="space-y-6">
       <PageHeader
         title="Micro viagens"
-        subtitle="Roteiros de um dia dentro de uma cidade: escolha os lugares, veja no mapa e otimize o percurso."
+        subtitle="Roteiros de um dia dentro de uma cidade: escolha os lugares e veja no mapa a distância e o tempo do percurso."
         actions={
           <ButtonLink
             href="/micro-viagens/nova"

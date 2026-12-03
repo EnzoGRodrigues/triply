@@ -66,7 +66,7 @@ const REQUIREMENTS = [
   {
     icon: Route,
     title: "Micro viagens",
-    text: "Roteiros de um dia dentro de uma cidade: paradas em ordem, mapa, busca de lugares, otimização do roteiro e distância e tempo estimados.",
+    text: "Roteiros de um dia dentro de uma cidade: paradas em ordem, mapa, busca de lugares e distância e tempo estimados.",
   },
 ] as const;
 
@@ -93,10 +93,6 @@ const MICRO_TRIP_FLOW = [
   {
     title: "Salva as paradas",
     text: "PUT /api/micro-trips/{id}/stops: o Next pede ao Java as distâncias e os tempos de cada trecho e grava paradas e percurso no PostgreSQL.",
-  },
-  {
-    title: "Otimiza o roteiro",
-    text: "POST /api/micro-trips/{id}/optimize: o Java reordena as paradas (vizinho mais próximo + 2-opt, com a primeira fixa) e o Next grava a nova ordem.",
   },
 ] as const;
 
