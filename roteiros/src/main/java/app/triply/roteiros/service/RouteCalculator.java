@@ -3,7 +3,7 @@ package app.triply.roteiros.service;
 import java.util.ArrayList;
 import java.util.List;
 
-import org.springframework.stereotype.Component;
+import org.springframework.stereotype.Service;
 
 import app.triply.roteiros.model.Leg;
 import app.triply.roteiros.model.RouteSummary;
@@ -15,7 +15,7 @@ import app.triply.roteiros.model.TravelMode;
  * Minutos do trecho = arredonda(distância / velocidade × 60 + acréscimo fixo do modo).
  * Trecho mais curto que {@link #SAME_PLACE_KM} é o "mesmo lugar": 0 minutos, sem acréscimo.
  */
-@Component
+@Service
 public class RouteCalculator {
 
     /** Abaixo disso (50 m) as duas paradas são tratadas como o mesmo lugar. */

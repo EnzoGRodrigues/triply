@@ -4,7 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.IntStream;
 
-import org.springframework.stereotype.Component;
+import org.springframework.stereotype.Service;
 
 import app.triply.roteiros.model.Stop;
 
@@ -16,7 +16,7 @@ import app.triply.roteiros.model.Stop;
  * O 2-opt também roda sobre a ordem recebida, e fica a melhor das duas: assim o resultado
  * nunca é pior que a ordem original. Empates vão para o menor índice (determinístico).
  */
-@Component
+@Service
 public class RouteOptimizer {
 
     private static final double EPSILON = 1e-9;
