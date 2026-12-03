@@ -5,6 +5,7 @@ import type {
   MicroTripRoute,
   NewMicroTripStop,
 } from "@/db/types";
+import { withDeadline } from "@/server/external/http";
 import { searchPhotonPlaces } from "@/server/external/photon";
 import { apiErrors } from "@/server/http/errors";
 import type { MicroTripMode, PlaceResult, TripStatus } from "@/types/api";
@@ -225,12 +226,31 @@ export async function optimizeMicroTrip(userId: string, id: string): Promise<Mic
 
 /* ───────────────────────── lugares ───────────────────────── */
 
+/** Quanto o motor tem para responder sozinho antes de a Photon direto entrar na disputa. */
+const ENGINE_HEAD_START_MS = 4_000;
+
+/** Primeiro resultado não nulo entre as promessas; `null` se todas falharem. */
+function firstResult<T>(promises: Promise<T | null>[]): Promise<T | null> {
+  return new Promise((resolve) => {
+    let pending = promises.length;
+    const settle = (value: T | null) => {
+      if (value !== null) resolve(value);
+      else if (--pending === 0) resolve(null);
+    };
+    for (const promise of promises) promise.then(settle, () => settle(null));
+  });
+}
+
 /**
  * Busca pelo motor de roteiros (Java). Se ele falhar (fora do ar, ou recusado pela Photon a
- * partir do Render), o Next consulta a Photon direto: a busca não fica presa a um caminho só.
+ * partir do Render) ou demorar mais que alguns segundos (acordando no Render), o Next consulta
+ * a Photon direto, e vale o que chegar primeiro: a busca não fica presa a um caminho só.
  */
 export async function searchPlaces(q: string, lat: number, lon: number): Promise<PlaceResult[]> {
-  const results = (await searchEnginePlaces(q, lat, lon)) ?? (await searchPhotonPlaces(q, lat, lon));
+  const engine = searchEnginePlaces(q, lat, lon);
+  const results =
+    (await withDeadline(engine, ENGINE_HEAD_START_MS)) ??
+    (await firstResult([engine, searchPhotonPlaces(q, lat, lon)]));
   if (results === null) throw apiErrors.external(PLACES_DOWN);
   return results;
 }
