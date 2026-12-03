@@ -188,7 +188,7 @@ sequenceDiagram
 - **Motor de roteiros** (`roteiros/`, serviço `triply-roteiros`): Java 21 + Spring Boot, **sem banco e sem segredo**. Endpoints internos: `POST /v1/route/summary`, `POST /v1/route/optimize`, `GET /v1/places` e `GET /health` (contrato em [`docs/API.md`](docs/API.md#serviço-java-triply-roteiros)).
 - **Distância:** Haversine (linha reta na esfera) × **1,3** de desvio urbano — é uma estimativa, sem roteamento por ruas. **Tempo:** a pé 4,5 km/h · bicicleta 14 km/h · transporte público 18 km/h + 6 min de espera por trecho · carro 22 km/h + 3 min por trecho, mais o tempo previsto em cada parada.
 - **Otimização (só pela API, `POST /api/micro-trips/{id}/optimize`; a tela não oferece o botão):** a primeira parada fica fixa (é a partida); **vizinho mais próximo** + melhoria **2-opt** sobre a distância. O resultado nunca é pior que a ordem atual.
-- **Se o Java estiver fora do ar:** as micro viagens continuam funcionando — as paradas são salvas sem percurso (`route: null`); só a busca de lugares (e a rota de otimização da API) mostram erro (`502`, com a mensagem de que o motor pode levar até 1 minuto para acordar).
+- **Se o Java estiver fora do ar:** as micro viagens continuam funcionando — as paradas são salvas sem percurso (`route: null`); a busca de lugares consulta a Photon direto pelo Next (plano B, `src/server/external/photon.ts`), e só a rota de otimização da API mostra erro (`502`, com a mensagem de que o motor pode levar até 1 minuto para acordar).
 - **Render gratuito "dorme"** depois de ~15 min sem uso e leva perto de 1 minuto para acordar. Para disfarçar, as rotas `GET`/`POST` das micro viagens disparam um `GET /health` no motor **depois de responder** (`after()` do Next), e os prazos do cliente (`src/server/micro-trips/engine.ts`) são longos: 25 s para percurso, 20 s para a busca.
 
 Explicação para estudo (algoritmo com exemplo, perguntas prováveis): [`docs/guia/05-micro-viagens-e-java.md`](docs/guia/05-micro-viagens-e-java.md).
@@ -238,7 +238,7 @@ npm run dev          # o log passa a mostrar: [db] PostgreSQL (...) — os dados
 
 ### Motor de roteiros (Java, opcional)
 
-Sem ele, as micro viagens **funcionam**, mas sem percurso (distância e tempo) e sem a busca de lugares. Para subir localmente (precisa do **JDK 21**, ex.: `brew install openjdk@21`; o Maven vem no *wrapper*):
+Sem ele, as micro viagens **funcionam**, mas sem percurso (distância e tempo); a busca de lugares usa o plano B do Next. Para subir localmente (precisa do **JDK 21**, ex.: `brew install openjdk@21`; o Maven vem no *wrapper*):
 
 ```bash
 cd roteiros && JAVA_HOME=/opt/homebrew/opt/openjdk@21 ./mvnw spring-boot:run   # http://localhost:8080
@@ -313,7 +313,7 @@ curl -s -b c.txt http://localhost:3000/api/micro-trips
 
 ## APIs externas consumidas
 
-Todas **gratuitas, sem chave**, chamadas **apenas pelos servidores**: o back Next (`src/server/external/`) e, no caso do Photon, o serviço Java (`roteiros/`).
+Todas **gratuitas, sem chave**, chamadas **apenas pelos servidores**: o back Next (`src/server/external/`) e, no caso do Photon, o serviço Java (`roteiros/`), com o Next como plano B.
 
 | Serviço | Para quê | Cache | Licença / atribuição |
 |---|---|---|---|
@@ -327,7 +327,7 @@ Todas **gratuitas, sem chave**, chamadas **apenas pelos servidores**: o back Nex
 | [Wikimedia Commons](https://commons.wikimedia.org) | Autor e licença de cada foto | 30 dias | Cada foto é **CC BY / CC BY-SA**; mostramos autor, licença e link (exigido pela licença) |
 | [flagcdn](https://flagcdn.com) | Bandeira do país | — | Uso gratuito |
 | [`world-countries`](https://www.npmjs.com/package/world-countries) (npm) | Nome do país em português e moeda principal — dataset estático, sem rede (a REST Countries v3.1 foi desativada) | — | **ODbL 1.0** |
-| [Photon](https://photon.komoot.io) (komoot) | Busca de lugares para as paradas das micro viagens, restrita à região da cidade. **Chamado pelo serviço Java**, exposto ao front por `GET /api/places` | 10 min (memória do Java) | Dados **© colaboradores do OpenStreetMap, ODbL**; uso justo do servidor público (`User-Agent` identificado) |
+| [Photon](https://photon.komoot.io) (komoot) | Busca de lugares para as paradas das micro viagens, restrita à região da cidade. **Chamado pelo serviço Java**; se ele falhar, pelo Next. Exposto ao front por `GET /api/places` | 10 min (memória do Java); 1 dia (Data Cache do Next, no plano B) | Dados **© colaboradores do OpenStreetMap, ODbL**; uso justo do servidor público (`User-Agent` identificado) |
 | [OpenStreetMap — tiles](https://www.openstreetmap.org/copyright) | Mapa das micro viagens (Leaflet). **Exceção:** o navegador carrega os tiles direto, como imagens | cache HTTP do navegador | **© OpenStreetMap** (ODbL), atribuição exibida no mapa; [política de uso dos tiles](https://operations.osmfoundation.org/policies/tiles/) |
 
 **Resiliência** (`src/server/external/http.ts` e `cache.ts`): timeout de 5 s por chamada · `User-Agent: Triply/1.0 (projeto academico DSW3)` · cache em **duas camadas** — memória (rápida, junta chamadas simultâneas iguais) e **Data Cache do Next**, persistente e compartilhado entre instâncias e deploys (só respostas bem-sucedidas são guardadas; assim, ensaiar a demonstração uma vez já deixa fotos e cotações "aquecidas" e poupa o limite de requisições da Wikimedia) · pausa automática do serviço que responde `429` (respeitando `Retry-After`) · cadeia de *fallback* no câmbio (AwesomeAPI → ExchangeRate-API → Frankfurter) · **qualquer erro vira `null`**, nunca exceção.
