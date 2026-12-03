@@ -73,7 +73,7 @@ Passo a passo, com os arquivos:
 1. **Rota** ([`stops/route.ts`](../../src/app/api/micro-trips/[id]/stops/route.ts)): a mesma receita das outras rotas — `requireUser()`, `parseBody` com o schema zod ([`schemas.ts`](../../src/server/micro-trips/schemas.ts)) e a chamada ao serviço.
 2. **Serviço** ([`service.ts`](../../src/server/micro-trips/service.ts)): confere que a micro viagem é da pessoa, completa o tempo de visita padrão (60 min) e pede o percurso ao motor. Com menos de 2 paradas, nem chama o Java.
 3. **Cliente do motor** ([`engine.ts`](../../src/server/micro-trips/engine.ts)): faz o `fetch` para `ROTEIROS_URL` + `/v1/route/summary`, com prazo, e **valida a resposta com zod**. Timeout, erro HTTP ou formato estranho viram `null`; ele **nunca lança exceção**.
-4. **Java** ([`RouteController.java`](../../roteiros/src/main/java/app/triply/roteiros/api/RouteController.java)): calcula os trechos e os totais (seção 3) e responde JSON.
+4. **Java** ([`RouteController.java`](../../roteiros/src/main/java/app/triply/roteiros/controller/RouteController.java)): calcula os trechos e os totais (seção 3) e responde JSON.
 5. **De volta ao serviço:** `applySummary` coloca em cada parada o trecho que **chega** nela (`legs[i]` vai da parada *i* para a *i+1*). Se o Java falhou, as paradas são salvas **mesmo assim**, com trechos e percurso `null`.
 6. **Repositório:** `replaceStops` troca todas as paradas e o percurso de uma vez, em transação.
 
@@ -84,7 +84,7 @@ Os outros dois caminhos que passam pelo Java:
 
 ## 3. Distância e tempo: Haversine × 1,3
 
-O Java **não usa mapa de ruas**. Ele estima a distância a partir das coordenadas, em duas etapas ([`Distances.java`](../../roteiros/src/main/java/app/triply/roteiros/route/Distances.java)):
+O Java **não usa mapa de ruas**. Ele estima a distância a partir das coordenadas, em duas etapas ([`Distances.java`](../../roteiros/src/main/java/app/triply/roteiros/service/Distances.java)):
 
 **1. Haversine: a distância em linha reta sobre a Terra.** A Terra é (quase) uma esfera, então a menor distância entre dois pontos é um arco, não uma reta no plano. A fórmula de Haversine calcula esse arco a partir das latitudes (φ) e longitudes (λ) em radianos, com o raio médio da Terra R = 6371 km:
 
@@ -97,7 +97,7 @@ d = 2 · R · arcsen(√a)
 
 **Exemplo:** MASP (−23,5614, −46,6559) → Parque Trianon (−23,5623, −46,6573). A reta dá ≈ 0,177 km; × 1,3 ≈ **0,23 km**.
 
-**Tempo do trecho** ([`RouteCalculator.java`](../../roteiros/src/main/java/app/triply/roteiros/route/RouteCalculator.java) e [`TravelMode.java`](../../roteiros/src/main/java/app/triply/roteiros/route/TravelMode.java)):
+**Tempo do trecho** ([`RouteCalculator.java`](../../roteiros/src/main/java/app/triply/roteiros/service/RouteCalculator.java) e [`TravelMode.java`](../../roteiros/src/main/java/app/triply/roteiros/model/TravelMode.java)):
 
 ```text
 minutos = arredonda(km / velocidade × 60 + acréscimo do modo)
@@ -118,7 +118,7 @@ MASP → Trianon a pé: 0,23 / 4,5 × 60 ≈ 3,07 → **3 min**. Um trecho com m
 
 **O problema.** Dadas as paradas, qual ordem de visita dá o menor percurso? É uma variante do **problema do caixeiro-viajante** (aqui, um caminho aberto: a primeira parada é fixa e não se volta ao início). Testar todas as ordens é inviável: com a primeira fixa, 5 paradas têm 4! = 24 ordens, mas 25 paradas têm 24! ≈ 6 × 10²³. Por isso usamos **heurísticas**: algoritmos rápidos que chegam a uma ordem muito boa, sem garantir a perfeita.
 
-O otimizador ([`RouteOptimizer.java`](../../roteiros/src/main/java/app/triply/roteiros/route/RouteOptimizer.java)) faz três coisas:
+O otimizador ([`RouteOptimizer.java`](../../roteiros/src/main/java/app/triply/roteiros/service/RouteOptimizer.java)) faz três coisas:
 
 1. **Vizinho mais próximo** (*nearest neighbor*): começa na primeira parada e vai sempre para a **mais perto ainda não visitada**. É rápido e intuitivo, mas "guloso": uma escolha boa agora pode forçar um salto longo depois.
 2. **2-opt:** pega a ordem e testa **inverter um trecho dela**. Inverter o trecho entre as posições *i* e *k* troca duas ligações: (anterior → *i*) e (*k* → seguinte) viram (anterior → *k*) e (*i* → seguinte). Se a soma diminuir, mantém a inversão. Repete até nenhuma inversão ajudar. Num caminho aberto, se *k* é a última parada só existe a primeira ligação para trocar.
@@ -185,11 +185,13 @@ roteiros/
 ├─ pom.xml                       # Spring Boot 3.5 (Web, Validation), Java 21
 ├─ Dockerfile                    # build com o Maven Wrapper; imagem final só com o JRE
 └─ src/main/java/app/triply/roteiros/
-   ├─ api/      # controllers: RouteController (/v1/route/*), PlacesController (/v1/places), HealthController
-   ├─ route/    # Distances (Haversine × 1,3), TravelMode (velocidades), RouteCalculator, RouteOptimizer
-   ├─ places/   # PhotonClient, PhotonParser (GeoJSON → lugar), PlaceCategories (pt-BR), PlacesCache (10 min)
-   ├─ config/   # RestClient do Photon: URL, User-Agent, timeout de 15 s
-   └─ error/    # erros no mesmo formato ApiError do Next, em pt-BR
+   ├─ controller/  # recebe as requisições: RouteController (/v1/route/*), PlacesController (/v1/places), HealthController
+   ├─ dto/         # formato do JSON que entra e sai: RouteRequest, StopRequest, OptimizeResponse, PlacesResponse
+   ├─ model/       # dados do domínio: Stop, Leg, RouteSummary, TravelMode (velocidades), Place
+   ├─ service/     # regras: Distances (Haversine × 1,3), RouteCalculator, RouteOptimizer, PlaceSearchService, PlacesCache (10 min)
+   ├─ client/      # API externa: PhotonClient, PhotonParser (GeoJSON → lugar), PlaceCategories (pt-BR)
+   ├─ config/      # RestClient do Photon: URL, User-Agent, timeout de 15 s
+   └─ exceptions/  # erros no mesmo formato ApiError do Next, em pt-BR
 ```
 
 Para rodar e testar localmente (precisa do JDK 21; o Maven vem no *wrapper*):

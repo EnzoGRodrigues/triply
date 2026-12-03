@@ -428,7 +428,7 @@ src/
 drizzle/                                # migrações SQL (0000_init, 0001_login_attempts, 0002_micro_trips)
 scripts/                                # seed e verificação da spec
 roteiros/                               # serviço Java (Spring Boot): motor de roteiros
-├─ src/main/java/app/triply/roteiros/   #   api/ (controllers) · route/ (distâncias, otimizador) · places/ (Photon)
+├─ src/main/java/app/triply/roteiros/   #   controller/ · dto/ · model/ · service/ (cálculo, otimizador) · client/ (Photon) · config/ · exceptions/
 ├─ src/test/                            #   JUnit + MockMvc
 └─ Dockerfile                           #   imagem usada no Render
 render.yaml                             # Blueprint do Render
