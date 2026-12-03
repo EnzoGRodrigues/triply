@@ -7,7 +7,7 @@ Trabalho da disciplina **DSW3 – Desenvolvimento Web 3**. Requisitos da discipl
 
 Parte 2 (ativa):
 4. **Banco de dados** de verdade em produção — PostgreSQL (Neon, pelo Marketplace da Vercel).
-5. **Micro viagens** — roteiros de um dia dentro de uma cidade (paradas, mapa, otimização, resumo do percurso).
+5. **Micro viagens** — roteiros de um dia dentro de uma cidade (paradas, mapa, resumo do percurso).
 6. **Um módulo em Java** — o motor de roteiros `triply-roteiros` (Spring Boot, no Render), usado pelas micro viagens.
 
 O protótipo original é **mobile** (Figma). Aqui adaptamos para **web app responsivo**: desktop primeiro, funcionando bem no celular.
@@ -46,7 +46,7 @@ O usuário **planeja viagens** (Planos de Viagem), depois **registra as que fez*
 
 Uma única entidade `trip` com `status`: `planejada` → `realizada`.
 
-**Micro viagens (parte 2):** roteiros de um dia dentro de uma cidade, numa entidade separada (`micro_trip`, com `micro_trip_stop`), independente das viagens. Têm o mesmo ciclo `planejada` → `realizada` (com avaliação de 1 a 5 ao realizar, e volta para planejada permitida). A pessoa escolhe a cidade e o modo (a pé, bicicleta, transporte público, carro), busca lugares, monta as paradas em ordem, vê o mapa e o resumo do percurso (distância e tempo estimados) e pode otimizar a ordem.
+**Micro viagens (parte 2):** roteiros de um dia dentro de uma cidade, numa entidade separada (`micro_trip`, com `micro_trip_stop`), independente das viagens. Têm o mesmo ciclo `planejada` → `realizada` (com avaliação de 1 a 5 ao realizar, e volta para planejada permitida). A pessoa escolhe a cidade e o modo (a pé, bicicleta, transporte público, carro), busca lugares, monta as paradas em ordem, vê o mapa e o resumo do percurso (distância e tempo estimados). A otimização da ordem existe só na API (`POST …/optimize`); a tela não oferece o botão.
 
 ### Rotas (páginas)
 
@@ -63,7 +63,7 @@ Uma única entidade `trip` com `status`: `planejada` → `realizada`.
 | `/registrar` | Tela de registrar uma viagem (realizou) | protegido |
 | `/micro-viagens` | (parte 2) Lista de micro viagens | protegido |
 | `/micro-viagens/nova` | (parte 2) Criar micro viagem | protegido |
-| `/micro-viagens/[id]` | (parte 2) Roteiro: mapa, paradas, busca de lugares, otimizar, resumo | protegido |
+| `/micro-viagens/[id]` | (parte 2) Roteiro: mapa, paradas, busca de lugares, resumo | protegido |
 | `/sobre` | (extra) Sobre o projeto: arquitetura, endpoints, APIs externas — útil na apresentação | público |
 
 Proteção de rotas em `src/proxy.ts` (verifica o JWT do cookie). Rotas `/api/*` fazem a própria checagem e respondem 401 em JSON.
@@ -90,7 +90,7 @@ Proteção de rotas em `src/proxy.ts` (verifica o JWT do cookie). Rotas `/api/*`
 - Botões: **Salvar** (`Check`) e, só na edição, **Excluir** (vermelho, `Trash2`, com confirmação).
 - Mobile: tudo empilhado, como no Figma.
 
-**Micro viagens (parte 2):** `/micro-viagens` lista as micro viagens (planejadas e realizadas); `/micro-viagens/nova` pede título, cidade (reaproveitando o autocomplete de destinos, que dá o centro da cidade), data e modo; `/micro-viagens/[id]` mostra o **mapa** (Leaflet + OpenStreetMap, com as paradas numeradas), a busca de lugares (`GET /api/places`), a lista de paradas em ordem (com o tempo em cada uma e o trecho desde a anterior), o salvamento das paradas (`PUT …/stops`), "Otimizar roteiro" (`POST …/optimize`, a partir de 3 paradas), o resumo do percurso e "Marcar como realizada", com avaliação. Se o motor de roteiros estiver fora do ar, a tela continua funcionando sem percurso.
+**Micro viagens (parte 2):** `/micro-viagens` lista as micro viagens (planejadas e realizadas); `/micro-viagens/nova` pede título, cidade (reaproveitando o autocomplete de destinos, que dá o centro da cidade), data e modo; `/micro-viagens/[id]` mostra o **mapa** (Leaflet + OpenStreetMap, com as paradas numeradas), a busca de lugares (`GET /api/places`), a lista de paradas em ordem (com o tempo em cada uma e o trecho desde a anterior), o salvamento das paradas (`PUT …/stops`), o resumo do percurso e "Marcar como realizada", com avaliação. Se o motor de roteiros estiver fora do ar, a tela continua funcionando sem percurso.
 
 **Registrar (`/registrar`):** título "Registre uma viagem". Lista de viagens **planejadas** como cards selecionáveis com checkbox à direita (seleção múltipla). Botão **Realizado** (desabilitado sem seleção) → abre diálogo "Como foi sua viagem?" para cada viagem selecionada (passo a passo se mais de uma): avaliação (1–5 estrelas), companhia (chips: Sozinho, Casal, Família, Amigos, Trabalho), gastos (R$, máscara monetária) e "Minha experiência" (textarea). Botões "Pular" e "Salvar". Ao final chama `POST /api/trips/complete`, mostra toast e vai para `/perfil`.
 
@@ -241,6 +241,6 @@ Os dados ficam em `src/db/seed-data.ts` (UUIDs fixos). No modo memória são car
 - planejadas (datas futuras, 2027): **Maragogi - Alagoas**, **Indonésia** (Bali), **Barra Grande - Piauí**, **Natal - Rio Grande do Norte**, **México** (Tulum, hospedagem "Hostal Mulut Tulum", atividades "Mergulhar em um cenote e passear por Tulum").
 Capas com URLs do Wikimedia.
 
-Micro viagens (parte 2), em São Paulo: **"Um dia na Paulista"** (planejada, a pé, 13/03/2027; MASP, Parque Trianon, Instituto Moreira Salles, Japan House e Casa das Rosas — fora da melhor ordem, para demonstrar o "Otimizar roteiro") e **"Centro histórico de São Paulo"** (realizada, transporte público, 5 estrelas; Pateo do Collegio, Catedral da Sé, Theatro Municipal, Mosteiro de São Bento e Mercado Municipal). O percurso já vem gravado no seed, para não depender do motor de roteiros estar no ar.
+Micro viagens (parte 2), em São Paulo: **"Um dia na Paulista"** (planejada, a pé, 13/03/2027; MASP, Parque Trianon, Instituto Moreira Salles, Japan House e Casa das Rosas) e **"Centro histórico de São Paulo"** (realizada, transporte público, 5 estrelas; Pateo do Collegio, Catedral da Sé, Theatro Municipal, Mosteiro de São Bento e Mercado Municipal). O percurso já vem gravado no seed, para não depender do motor de roteiros estar no ar.
 
 Contas do grupo, também fixas e com a senha `triply123`: **Tabata**, **Pietra**, **Vitor**, **Wesley** e **Adilson** (`<nome>@triply.app`). Cada uma tem a sua própria cópia das 7 viagens e das 2 micro viagens acima, com ids derivados de forma determinística (`deterministicUuid`), então o que uma conta edita não aparece nas outras.

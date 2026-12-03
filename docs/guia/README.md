@@ -4,7 +4,7 @@ Material de estudo e de apresentação do projeto: como o app funciona, quais AP
 
 ## Resumo em 30 segundos
 
-- **O que é:** um web app para **planejar viagens** e depois **registrar como foram**. Ele foi feito a partir de um protótipo mobile do Figma e adaptado para web. Na parte 2 ganhou as **micro viagens**: roteiros de um dia dentro de uma cidade, com mapa e otimização da ordem das paradas.
+- **O que é:** um web app para **planejar viagens** e depois **registrar como foram**. Ele foi feito a partir de um protótipo mobile do Figma e adaptado para web. Na parte 2 ganhou as **micro viagens**: roteiros de um dia dentro de uma cidade, com mapa e distância e tempo estimados.
 - **APIs próprias:** o back-end expõe uma **API REST** em `/api/*` (23 operações). O front só conversa com ela.
 - **APIs externas:** Open-Meteo (destinos e clima), AwesomeAPI → ExchangeRate-API → Frankfurter (cotação), Wikipedia/Wikimedia Commons (fotos), flagcdn (bandeiras) e Photon (lugares do OpenStreetMap). Todas são consumidas **pelos servidores**; o navegador só baixa imagens (fotos, bandeiras e os tiles do mapa).
 - **Dados:** em produção, no **PostgreSQL** (Neon). Para rodar localmente sem instalar nada, o padrão continua sendo um **banco em memória**; a troca é uma variável de ambiente.
@@ -90,7 +90,7 @@ Referências mais detalhadas, para quando precisar do detalhe fino:
 | Telas a partir do protótipo | As telas do Figma mobile, adaptadas para web responsivo | [01-visao-geral.md](01-visao-geral.md) |
 | Hospedagem para apresentar | Next.js na Vercel; serviço Java no Render | https://triply-kappa-sepia.vercel.app |
 | **Parte 2:** banco de dados | PostgreSQL (Neon) com Drizzle ORM e migrações; o banco em memória ficou só para rodar localmente | [04-armazenamento-de-dados.md](04-armazenamento-de-dados.md) |
-| **Parte 2:** micro viagens | Roteiros de um dia numa cidade: paradas, mapa, busca de lugares, otimização e resumo do percurso | [05-micro-viagens-e-java.md](05-micro-viagens-e-java.md) · `/micro-viagens` |
+| **Parte 2:** micro viagens | Roteiros de um dia numa cidade: paradas, mapa, busca de lugares e resumo do percurso | [05-micro-viagens-e-java.md](05-micro-viagens-e-java.md) · `/micro-viagens` |
 | **Parte 2:** módulo em Java | Motor de roteiros `triply-roteiros` (Java 21 + Spring Boot), stateless, chamado só pelo back | [05-micro-viagens-e-java.md](05-micro-viagens-e-java.md) · pasta `roteiros/` |
 
 ## Contas de demonstração
@@ -134,6 +134,6 @@ Todas usam a senha **`triply123`**. Cada conta tem a **sua própria cópia** das
   1. Entrar com uma conta de demonstração.
   2. Criar um plano: buscar um destino e mostrar o painel com bandeira, cotação, clima e foto vindos das APIs externas.
   3. Registrar uma viagem como realizada e ver o perfil atualizar.
-  4. Abrir "Um dia na Paulista" em `/micro-viagens`, mostrar o mapa e clicar em "Otimizar roteiro" (4,61 km → 4,43 km).
+  4. Abrir "Um dia na Paulista" em `/micro-viagens` e mostrar o mapa e o resumo do percurso.
   5. Abrir o `/api-docs` e executar uma rota com "Try it".
 - **Uns minutos antes de apresentar,** abra o app uma vez com cada destino da demonstração e abra `/micro-viagens`. Isso "acorda" o servidor e o motor de roteiros no Render (que dorme depois de ~15 min sem uso) e deixa as respostas das APIs externas em cache.
