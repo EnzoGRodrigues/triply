@@ -5,6 +5,7 @@ import type {
   MicroTripRoute,
   NewMicroTripStop,
 } from "@/db/types";
+import { searchPhotonPlaces } from "@/server/external/photon";
 import { apiErrors } from "@/server/http/errors";
 import type { MicroTripMode, PlaceResult, TripStatus } from "@/types/api";
 
@@ -224,8 +225,12 @@ export async function optimizeMicroTrip(userId: string, id: string): Promise<Mic
 
 /* ───────────────────────── lugares ───────────────────────── */
 
+/**
+ * Busca pelo motor de roteiros (Java). Se ele falhar (fora do ar, ou recusado pela Photon a
+ * partir do Render), o Next consulta a Photon direto: a busca não fica presa a um caminho só.
+ */
 export async function searchPlaces(q: string, lat: number, lon: number): Promise<PlaceResult[]> {
-  const results = await searchEnginePlaces(q, lat, lon);
+  const results = (await searchEnginePlaces(q, lat, lon)) ?? (await searchPhotonPlaces(q, lat, lon));
   if (results === null) throw apiErrors.external(PLACES_DOWN);
   return results;
 }
