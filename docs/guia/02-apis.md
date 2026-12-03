@@ -152,7 +152,7 @@ Todas as chamadas levam `User-Agent: Triply/1.0 (projeto academico DSW3)` ([`htt
 
 ### B.8 Photon — lugares das micro viagens (pelo serviço Java)
 
-[`PlaceSearchService.java`](../../roteiros/src/main/java/app/triply/roteiros/places/PlaceSearchService.java). O [Photon](https://photon.komoot.io), da komoot, é um *geocoder* feito sobre os dados do **OpenStreetMap**: transforma "MASP" em um lugar com coordenadas.
+[`PlaceSearchService.java`](../../roteiros/src/main/java/app/triply/roteiros/service/PlaceSearchService.java). O [Photon](https://photon.komoot.io), da komoot, é um *geocoder* feito sobre os dados do **OpenStreetMap**: transforma "MASP" em um lugar com coordenadas.
 - **Quem chama é o Java, não o Next.** O front chama `GET /api/places`; o Next chama o motor de roteiros (`GET /v1/places`); o motor chama o Photon. É o único caso de API externa consumida fora do Next.
 - **Chamada:** `GET https://photon.komoot.io/api/?q=MASP&lat=-23.5475&lon=-46.63611&limit=8&bbox=…`. O `lat`/`lon` (centro da cidade) dá prioridade aos lugares mais próximos, e a `bbox` (caixa de ±0,35°, ~35 km) **corta** resultados de outras cidades homônimas.
 - **Aproveitamos:** `name`, as coordenadas (o GeoJSON guarda `[longitude, latitude]`), `street`, `housenumber` e `district` para o endereço ("Avenida Paulista, 1578 - Bela Vista") e `osm_value` para a categoria, **traduzida para pt-BR** (`museum` → "Museu", `park` → "Parque"; sem tradução, `null`). Lugares sem nome ou sem coordenadas são descartados, e repetidos (mesmo id do OSM) são fundidos.

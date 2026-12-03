@@ -10,6 +10,28 @@ sem autenticação): o back-end Next chama este serviço, servidor a servidor, p
 
 Stack: Java 21, Spring Boot 3.5 (`web` + `validation`), Maven Wrapper. Roda no Render (Docker, plano gratuito).
 
+## Estrutura do código
+
+O código segue a separação em camadas (pacote `app.triply.roteiros`):
+
+```text
+src/main/java/app/triply/roteiros/
+├── RoteirosApplication.java
+├── controller/   recebe as requisições HTTP e devolve JSON (RouteController, PlacesController, HealthController)
+├── dto/          formato do JSON que entra e sai (RouteRequest, StopRequest, OptimizeResponse, PlacesResponse)
+├── model/        dados do domínio (Stop, Leg, RouteSummary, TravelMode, Place)
+├── service/      regras de negócio: distância, tempo, otimização e busca com cache
+│                 (Distances, RouteCalculator, RouteOptimizer, PlaceSearchService, PlacesCache)
+├── client/       chamada à API externa Photon (PhotonClient, PhotonParser, PlaceCategories)
+├── config/       configuração do RestClient do Photon (PhotonConfig)
+└── exceptions/   erros no formato da API do Triply (ApiException, ApiExceptionHandler, ApiErrorResponse,
+                  FallbackErrorController)
+```
+
+O fluxo de uma requisição é sempre `controller` → `service` → (`client`, quando precisa do Photon), com os
+dados passando como `dto` na borda e como `model` dentro do serviço. Os testes (`src/test`) seguem os
+mesmos pacotes.
+
 ## Como rodar
 
 ```bash
