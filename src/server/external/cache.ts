@@ -23,6 +23,7 @@ export const DATA_CACHE_SECONDS = {
   archive: 30 * 24 * 60 * 60,
   wikipedia: 7 * 24 * 60 * 60,
   commons: 30 * 24 * 60 * 60,
+  photon: 24 * 60 * 60,
 } as const;
 
 const FAILURE_TTL_MS = 30_000;

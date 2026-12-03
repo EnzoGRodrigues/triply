@@ -8,7 +8,7 @@ Este documento explica a principal novidade da parte 2: as **micro viagens** e o
 - **Quem calcula** é o serviço Java **`triply-roteiros`** (Java 21 + Spring Boot, pasta [`roteiros/`](../../roteiros/)), hospedado no **Render**. Distância = **Haversine × 1,3**; otimização = **vizinho mais próximo + 2-opt**; busca de lugares = **Photon** (OpenStreetMap).
 - **Quem guarda** é o Next, no PostgreSQL (tabelas `micro_trips` e `micro_trip_stops`). O Java é **stateless**: sem banco, sem sessão, sem segredo.
 - **O front nunca fala com o Java.** Ele chama `/api/micro-trips/*` e `/api/places`; o Next chama o Java servidor a servidor, pela variável `ROTEIROS_URL`.
-- **Se o Java cair**, as micro viagens continuam funcionando: as paradas são salvas sem percurso. Só a busca de lugares mostra erro.
+- **Se o Java cair**, as micro viagens continuam funcionando: as paradas são salvas sem percurso, e a busca de lugares passa a consultar a Photon direto pelo Next (plano B).
 
 ---
 
@@ -79,7 +79,7 @@ Passo a passo, com os arquivos:
 
 Os outros dois caminhos que passam pelo Java:
 
-- **Buscar lugares** — `GET /api/places?q=MASP&lat&lon` → `engine.searchPlaces` → Java `GET /v1/places` → **Photon**. O Java restringe a busca a uma caixa de ±0,35° (~35 km) em volta do centro da cidade, descarta lugares sem nome, traduz a categoria (`museum` → "Museu"), monta o endereço ("Avenida Paulista, 1578 - Bela Vista") e guarda o resultado por 10 minutos.
+- **Buscar lugares** — `GET /api/places?q=MASP&lat&lon` → `engine.searchPlaces` → Java `GET /v1/places` → **Photon**. O Java restringe a busca a uma caixa de ±0,35° (~35 km) em volta do centro da cidade, descarta lugares sem nome, traduz a categoria (`museum` → "Museu"), monta o endereço ("Avenida Paulista, 1578 - Bela Vista") e guarda o resultado por 10 minutos. **Plano B:** se o Java falhar (fora do ar, ou a Photon recusando o Render), o Next chama a Photon direto em `src/server/external/photon.ts`, com a mesma caixa, as mesmas categorias e o mesmo formato de resposta.
 - **Otimizar** — `POST /api/micro-trips/{id}/optimize` → `engine.optimizeRoute` → Java `POST /v1/route/optimize` → devolve a nova ordem (`[0, 2, 1, 3, 4]`) e o percurso nela. O Next confere que a ordem é uma **permutação** das paradas (nenhuma some, nenhuma repete) antes de gravar. Aqui o Java é indispensável: fora do ar → `502` e nada muda.
 
 ## 3. Distância e tempo: Haversine × 1,3
@@ -156,7 +156,7 @@ Distâncias estimadas (km, já com o fator 1,3) entre as 5 paradas:
 | Banco (PostgreSQL) | sim (Drizzle, migrações) | não |
 | Validação da entrada | sim (zod) | sim (Bean Validation, como defesa extra) |
 | Cálculo de percurso e otimização | não | sim |
-| Busca de lugares (Photon) | não | sim |
+| Busca de lugares (Photon) | só como plano B | sim (caminho principal) |
 | Segredos (`JWT_SECRET`, `DATABASE_URL`) | sim | **nenhum** |
 
 Vantagens:
@@ -175,7 +175,7 @@ No **plano gratuito do Render**, um serviço sem requisições por ~15 minutos �
 
 1. **Acordar antes de precisar.** As rotas `GET /api/micro-trips`, `POST /api/micro-trips` e `GET /api/micro-trips/{id}` chamam `after(wakeEngine)`. O [`after()`](https://nextjs.org/docs/app/api-reference/functions/after) do Next agenda uma função para rodar **depois que a resposta já foi enviada** — a pessoa não espera por ela. O `wakeEngine` faz um `GET /health` no Java (prazo de 60 s). Quem abre a lista ou o detalhe de uma micro viagem logo vai buscar lugares ou salvar paradas; enquanto isso, o Render acorda. Na Vercel, o `after()` usa o `waitUntil`, que mantém a função viva até a tarefa terminar (dentro do limite de duração da função).
 2. **Prazos generosos no cliente:** 25 s para percurso e otimização, 20 s para a busca de lugares.
-3. **Degradar em vez de quebrar:** salvar paradas com o motor dormindo grava as paradas com `route: null`. Otimizar e buscar respondem `502` com a mensagem "O motor de roteiros não respondeu. Se ele estava parado, pode levar até 1 minuto para acordar: tente de novo em instantes."
+3. **Degradar em vez de quebrar:** salvar paradas com o motor dormindo grava as paradas com `route: null`. A busca de lugares tenta a Photon direto pelo Next; só se as duas falharem ela responde `502`. Otimizar responde `502` com a mensagem "O motor de roteiros não respondeu. Se ele estava parado, pode levar até 1 minuto para acordar: tente de novo em instantes."
 4. **Na apresentação:** abra `/micro-viagens` uns minutos antes (ou o `/health` do serviço) para acordá-lo.
 
 ## 7. O código Java em 1 minuto
@@ -232,7 +232,7 @@ Não garante, porque o problema é o do caixeiro-viajante, sem algoritmo rápido
 Ela é o ponto de partida (onde a pessoa começa o dia, como o hotel). Mudar a partida mudaria o passeio, não só a ordem.
 
 **O que acontece se o Java cair no meio da apresentação?**
-A micro viagem abre e salva normalmente, só sem distância e tempo. A busca de lugares mostra a mensagem de tentar de novo. Para evitar, acordamos o serviço antes.
+A micro viagem abre e salva normalmente, só sem distância e tempo. A busca de lugares cai no plano B (o Next consulta a Photon direto). Para o percurso, acordamos o serviço antes.
 
 **Como o Next sabe que a resposta do Java está certa?**
 Valida o formato com zod e confere que a ordem otimizada é uma permutação das paradas enviadas. Qualquer coisa fora disso é tratada como "motor indisponível".

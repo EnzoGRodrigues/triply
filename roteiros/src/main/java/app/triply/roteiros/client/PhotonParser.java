@@ -12,6 +12,9 @@ import app.triply.roteiros.model.Place;
 /**
  * Converte a resposta GeoJSON do Photon em {@link Place}. Descarta features sem nome, sem
  * coordenadas ou sem id do OSM, e remove duplicados (mesmo id).
+ *
+ * <p>O Next repete esta conversão no plano B da busca ({@code src/server/external/photon.ts}).
+ * Ao mudar categorias ou o formato do endereço aqui, mude lá também.
  */
 public final class PhotonParser {
 
