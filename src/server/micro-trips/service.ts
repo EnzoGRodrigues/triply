@@ -229,13 +229,18 @@ export async function optimizeMicroTrip(userId: string, id: string): Promise<Mic
 /** Quanto o motor tem para responder sozinho antes de a Photon direto entrar na disputa. */
 const ENGINE_HEAD_START_MS = 4_000;
 
-/** Primeiro resultado não nulo entre as promessas; `null` se todas falharem. */
-function firstResult<T>(promises: Promise<T | null>[]): Promise<T | null> {
+/**
+ * Primeira lista com lugares entre as buscas. Lista vazia só vale se nenhuma achar nada
+ * (as duas fontes têm caches diferentes); `null` se todas falharem.
+ */
+function firstResult<T>(promises: Promise<T[] | null>[]): Promise<T[] | null> {
   return new Promise((resolve) => {
     let pending = promises.length;
-    const settle = (value: T | null) => {
-      if (value !== null) resolve(value);
-      else if (--pending === 0) resolve(null);
+    let empty: T[] | null = null;
+    const settle = (value: T[] | null) => {
+      if (value !== null && value.length > 0) return resolve(value);
+      if (value !== null) empty = value;
+      if (--pending === 0) resolve(empty);
     };
     for (const promise of promises) promise.then(settle, () => settle(null));
   });
